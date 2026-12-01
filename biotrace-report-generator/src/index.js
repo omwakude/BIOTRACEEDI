@@ -1,4 +1,10 @@
 const STANDARD_DRINK_MG = 14000;
+const ETHANOL_CLEARANCE_MG_PER_HR = 8500;
+
+function isEthanol(name) {
+  const key = (name || "").trim().toLowerCase();
+  return key === "ethanol" || key === "alcohol";
+}
 
 async function hashPassword(password) {
   const data = new TextEncoder().encode(password);
@@ -23,23 +29,67 @@ function buildPreStats(events) {
   let ethanolMg = 0;
   const byCompound = {};
   const byDay = {};
+  const compoundBuckets = {};
 
   for (const ev of events) {
     const mg = Number(ev.quantity_mg || 0);
-    const compound = (ev.compound_name || "Unknown").trim();
+    const compound = (ev.compound_name || "Unknown").trim() || "Unknown";
     const day = String(ev.consumption_time || "").slice(0, 10) || "unknown-date";
 
     totalMg += mg;
     byCompound[compound] = (byCompound[compound] || 0) + mg;
     byDay[day] = (byDay[day] || 0) + mg;
 
-    if (compound.toLowerCase() === "ethanol" || compound.toLowerCase() === "alcohol") {
+    if (isEthanol(compound)) {
       ethanolMg += mg;
     }
+
+    if (!compoundBuckets[compound]) {
+      compoundBuckets[compound] = {
+        compound,
+        kinetics: isEthanol(compound) ? "zero-order-linear" : "first-order-exponential",
+        totalMg: 0,
+        eventCount: 0,
+        days: new Set(),
+        events: [],
+      };
+    }
+
+    compoundBuckets[compound].totalMg += mg;
+    compoundBuckets[compound].eventCount += 1;
+    if (day !== "unknown-date") {
+      compoundBuckets[compound].days.add(day);
+    }
+    compoundBuckets[compound].events.push({
+      consumption_time: ev.consumption_time,
+      quantity_mg: mg,
+    });
   }
 
   const activeDays = Object.keys(byDay).filter((d) => d !== "unknown-date").length;
   const avgDailyMg = activeDays > 0 ? Number((totalMg / activeDays).toFixed(2)) : 0;
+
+  const byCompoundBreakdown = {};
+  for (const [name, bucket] of Object.entries(compoundBuckets)) {
+    const cDays = bucket.days.size;
+    const cTotal = Number(bucket.totalMg.toFixed(2));
+    const cAvgDaily = cDays > 0 ? Number((cTotal / cDays).toFixed(2)) : cTotal;
+    const entry = {
+      compound: name,
+      kinetics: bucket.kinetics,
+      totalMg: cTotal,
+      eventCount: bucket.eventCount,
+      activeDays: cDays,
+      avgDailyMg: cAvgDaily,
+      events: bucket.events,
+    };
+    if (isEthanol(name)) {
+      entry.estimatedStandardDrinks = Number((cTotal / STANDARD_DRINK_MG).toFixed(2));
+      entry.avgDailyStandardDrinks = Number((cAvgDaily / STANDARD_DRINK_MG).toFixed(2));
+      entry.clearanceRateMgPerHour = ETHANOL_CLEARANCE_MG_PER_HR;
+    }
+    byCompoundBreakdown[name] = entry;
+  }
 
   return {
     eventCount: events.length,
@@ -49,6 +99,7 @@ function buildPreStats(events) {
     activeDays,
     avgDailyMg,
     byCompound,
+    byCompoundBreakdown,
     byDay,
   };
 }
@@ -56,32 +107,51 @@ function buildPreStats(events) {
 async function generateGeminiReport(apiKey, username, timelineWindow, preStats, events) {
   const prompt = `
 You are the AI Analytical Report Engine for BioTrace X, a pharmacokinetic and compound-exposure tracking platform.
-Analyze the user's consumption event history below and produce a clear, accurate, well-organized analytical report.
-Note: Caffeine and similar compounds follow first-order half-life decay, whereas Ethanol/Alcohol is stored in mg of pure ethanol (14,000 mg ≈ 14g standard drink) and clears at an approximately linear zero-order rate (~8,500 mg/hr in typical adults). Never confuse raw mg scale across compounds.
+Analyze the user's consumption event history below and produce a report that is explicitly **compound-specific**, breaking down each compound separately before overall synthesis.
+
+Pharmacokinetic rules:
+- Caffeine & similar compounds: first-order half-life decay (e.g., ~5 hr half-life for caffeine).
+- Ethanol / Alcohol: stored in mg of pure ethanol (14,000 mg ≈ 14g standard drink) and clears at a roughly linear zero-order rate (~8,500 mg/hr in typical adults).
+- Never mix or sum raw mg across chemically distinct compounds as if they were the same substance.
 
 User: ${username}
 Timeline Window: ${timelineWindow.startTime || "Beginning of History"} to ${timelineWindow.endTime}
-Pre-computed Summary Metrics: ${JSON.stringify(preStats)}
+Pre-computed Summary Metrics & Per-Compound Breakdown: ${JSON.stringify(preStats)}
 Consumption Events History (chronological):
 ${JSON.stringify(events, null, 2)}
 
 Return ONLY valid JSON matching this exact schema (no markdown code fences around the outer JSON):
 {
-  "reportTitle": "BioTrace X Pharmacokinetic & Consumption Report",
-  "executiveSummary": "2-4 sentence overview of overall intake, cadence, and exposure profile across compounds (including caffeine and ethanol if present).",
+  "reportTitle": "BioTrace X Compound-Specific Consumption Report",
+  "executiveSummary": "2-4 sentence overview noting each tracked compound separately, its cadence, and its exposure profile.",
   "keyMetrics": [
-    { "label": "Total Logged Intake", "value": "e.g., 450 mg" },
-    { "label": "Avg Daily Intake", "value": "e.g., 150 mg/day" },
-    { "label": "Logged Events", "value": "e.g., 4 events" }
+    { "label": "Caffeine Total", "value": "e.g., 190 mg (2 logs)" },
+    { "label": "Ethanol Total", "value": "e.g., 14,000 mg (~1.00 std drink)" },
+    { "label": "Tracked Compounds", "value": "e.g., 2 compounds" },
+    { "label": "Active Days", "value": "e.g., 2 days" }
+  ],
+  "compoundBreakdowns": [
+    {
+      "compound": "Exact compound name (e.g., Caffeine or Ethanol)",
+      "kineticsLabel": "e.g., First-Order Half-Life Decay or Zero-Order Linear Clearance (~8,500 mg/hr)",
+      "totalSummary": "e.g., 190 mg across 2 entries (~95 mg/day)",
+      "overview": "1-2 sentences specific to this compound's timing, doses, and clearance behavior.",
+      "findings": [
+        "Compound-specific finding referencing timestamps and mg doses for this compound only."
+      ],
+      "recommendations": [
+        "Compound-specific timing or dose recommendation for this compound."
+      ]
+    }
   ],
   "exposureAndPatternFindings": [
-    "Concise bullet finding referencing specific timestamps, compounds, or doses from the history."
+    "Cross-compound or timing interaction findings (e.g., overlapping caffeine and ethanol windows)."
   ],
   "chronologicalHighlights": [
-    "Short chronological summary of intake timing and cumulative stacking."
+    "Chronological timeline highlights labeled by compound and dose."
   ],
   "actionableRecommendations": [
-    "Practical, evidence-informed timing or dosage adjustment based on the observed history."
+    "Overall routine and timing recommendations."
   ],
   "disclaimer": "Informational pharmacokinetic analysis only; not medical advice."
 }
@@ -118,8 +188,33 @@ Return ONLY valid JSON matching this exact schema (no markdown code fences aroun
 }
 
 function formatReportAsMarkdown(username, timelineWindow, preStats, aiReport) {
+  const compoundSections = [];
+  const breakdowns = Array.isArray(aiReport.compoundBreakdowns) ? aiReport.compoundBreakdowns : [];
+
+  if (breakdowns.length > 0) {
+    for (const cb of breakdowns) {
+      compoundSections.push(
+        `### Compound: ${cb.compound}`,
+        `**Kinetics:** ${cb.kineticsLabel || "Standard"} | **Intake:** ${cb.totalSummary || ""}`,
+        cb.overview || "",
+        ...(cb.findings || []).map((f) => `- Finding: ${f}`),
+        ...(cb.recommendations || []).map((r) => `- Recommendation: ${r}`),
+        ""
+      );
+    }
+  } else {
+    for (const [name, info] of Object.entries(preStats.byCompoundBreakdown || {})) {
+      compoundSections.push(
+        `### Compound: ${name}`,
+        `- **Total:** ${info.totalMg} mg across ${info.eventCount} event(s) (${info.avgDailyMg} mg/active day)`,
+        `- **Kinetics:** ${info.kinetics}`,
+        ""
+      );
+    }
+  }
+
   const lines = [
-    `# ${aiReport.reportTitle || "BioTrace X Analytical Report"}`,
+    `# ${aiReport.reportTitle || "BioTrace X Compound-Specific Report"}`,
     `**User:** @${username}  `,
     `**Generated At:** ${new Date().toISOString()}  `,
     `**Window:** ${timelineWindow.startTime || "All History"} -> ${timelineWindow.endTime}`,
@@ -129,18 +224,22 @@ function formatReportAsMarkdown(username, timelineWindow, preStats, aiReport) {
     "",
     "## 2. Key Metrics",
     ...(aiReport.keyMetrics || []).map((m) => `- **${m.label}:** ${m.value}`),
-    `- **Computed Total Intake:** ${preStats.totalMg} mg across ${preStats.activeDays} active day(s)`,
-    ...(preStats.ethanolMg > 0
-      ? [`- **Ethanol Logged:** ${preStats.ethanolMg} mg (~${preStats.estimatedEthanolStandardDrinks} standard drinks)`]
-      : []),
+    ...Object.entries(preStats.byCompoundBreakdown || {}).map(([name, info]) => {
+      const drinkNote = info.estimatedStandardDrinks !== undefined
+        ? ` (~${info.estimatedStandardDrinks} standard drinks)`
+        : "";
+      return `- **${name}:** ${info.totalMg} mg${drinkNote} across ${info.eventCount} log(s)`;
+    }),
     "",
-    "## 3. Exposure & Pattern Findings",
+    "## 3. Compound-Specific Breakdowns",
+    ...compoundSections,
+    "## 4. Exposure & Pattern Findings",
     ...(aiReport.exposureAndPatternFindings || []).map((item) => `- ${item}`),
     "",
-    "## 4. Chronological Highlights",
+    "## 5. Chronological Highlights",
     ...(aiReport.chronologicalHighlights || []).map((item) => `- ${item}`),
     "",
-    "## 5. Actionable Recommendations",
+    "## 6. Actionable Recommendations",
     ...(aiReport.actionableRecommendations || []).map((item) => `- ${item}`),
     "",
     "---",

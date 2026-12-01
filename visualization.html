@@ -54,6 +54,14 @@
       gap: 1rem;
     }
 
+    .header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+
     h1 { font-size: 1.4rem; font-weight: 800; }
     .subtitle { color: var(--muted); font-size: 0.88rem; line-height: 1.45; margin-top: 0.2rem; }
     .hint { color: var(--muted); font-size: 0.76rem; margin-top: 0.3rem; line-height: 1.35; }
@@ -166,6 +174,35 @@
     .impact-card strong { font-size: 1.15rem; font-weight: 800; }
     .impact-sub { font-size: 0.76rem; color: #cbd5e1; line-height: 1.38; }
 
+    .compound-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0.85rem;
+    }
+
+    @media (max-width: 650px) { .compound-grid { grid-template-columns: 1fr; } }
+
+    .comp-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 9px;
+      padding: 0.95rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+
+    .comp-box.ethanol { border-left-color: var(--warning); }
+
+    .comp-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 800;
+      font-size: 0.95rem;
+    }
+
     .chart-wrap { position: relative; height: 380px; width: 100%; }
 
     .empty {
@@ -176,6 +213,7 @@
       border-radius: 8px;
       text-align: center;
       line-height: 1.45;
+      grid-column: 1 / -1;
     }
 
     details.debug-box {
@@ -214,12 +252,12 @@
   <div class="shell">
     <div class="card">
       <div>
-        <h1>BioTrace X — What-If Routine Simulator</h1>
-        <p class="subtitle">Test how changing amounts, timing, or how long things stay in your system affects your daily pattern compared to your normal routine.</p>
+        <h1>BioTrace X — Compound-Specific What-If Simulator</h1>
+        <p class="subtitle">Simulate and chart each compound separately (Caffeine, Ethanol, or others) so high-mg alcohol curves never flatten lower-mg caffeine curves.</p>
       </div>
 
       <form id="vizForm" style="display: flex; flex-direction: column; gap: 1rem;">
-        <div class="grid-3">
+        <div class="grid-4">
           <div>
             <label for="username">Username</label>
             <input type="text" id="username" placeholder="Enter your username" required autocomplete="username" />
@@ -227,6 +265,15 @@
           <div>
             <label for="password">Password</label>
             <input type="password" id="password" placeholder="Enter your password" required autocomplete="current-password" />
+          </div>
+          <div>
+            <label for="compoundFocus">Compound Focus</label>
+            <select id="compoundFocus">
+              <option value="auto" selected>Auto (First / Selected Compound)</option>
+              <option value="Caffeine">Caffeine Only</option>
+              <option value="Ethanol">Ethanol (Alcohol) Only</option>
+              <option value="all">All Compounds Combined</option>
+            </select>
           </div>
           <div>
             <label for="windowPreset">History Range</label>
@@ -255,17 +302,17 @@
           <div>
             <label for="doseMultiplier">Amount Scale</label>
             <input type="number" id="doseMultiplier" step="0.05" min="0" max="4" value="0.5" />
-            <div class="hint">1.0 = normal amount, 0.5 = half, 1.5 = one and a half times</div>
+            <div class="hint">1.0 = normal amount, 0.5 = half, 1.5 = 1.5x</div>
           </div>
           <div>
-            <label for="halfLifeMultiplier">Duration Scale (How Long It Lasts)</label>
+            <label for="halfLifeMultiplier">Duration Scale</label>
             <input type="number" id="halfLifeMultiplier" step="0.05" min="0.25" max="3" value="1.0" />
-            <div class="hint">1.0 = normal rate, higher = lingers longer, lower = clears quicker</div>
+            <div class="hint">1.0 = normal rate; higher = longer half-life / slower ethanol clearance</div>
           </div>
           <div>
             <label for="shiftHours">Timing Shift (Hours)</label>
             <input type="number" id="shiftHours" step="0.5" min="-12" max="12" value="0" />
-            <div class="hint">Negative moves times earlier (e.g., -2 = 2h earlier); positive moves later</div>
+            <div class="hint">Negative = earlier (e.g., -2 = 2h earlier); positive = later</div>
           </div>
         </div>
 
@@ -279,7 +326,6 @@
               <option value="delay_first">Push the first logged item 1 hour later</option>
               <option value="custom">Custom adjustment (edit JSON box)</option>
             </select>
-            <div class="hint">Apply a tweak to one specific entry instead of everything at once.</div>
           </div>
           <div>
             <label for="stepMinutes">Graph Smoothness (Minutes per Point)</label>
@@ -288,14 +334,12 @@
               <option value="30" selected>Every 30 minutes (balanced)</option>
               <option value="60">Every 60 minutes (faster)</option>
             </select>
-            <div class="hint">Smaller intervals show sharper peaks; larger intervals load quicker.</div>
           </div>
         </div>
 
         <div id="customOverrideWrap" style="display: none;">
           <label for="eventOverridesJson">Custom Single-Item Rules (JSON Array)</label>
           <textarea id="eventOverridesJson">[]</textarea>
-          <div class="hint">Example: <code>[{"index":0,"doseMultiplier":0}]</code> skips the first item, or <code>[{"index":0,"shiftHours":1.5}]</code> shifts it 1.5 hours later.</div>
         </div>
 
         <div style="display: flex; justify-content: flex-start;">
@@ -307,16 +351,27 @@
     </div>
 
     <div class="card">
-      <label style="margin: 0;">What Changed vs. Your Normal Routine</label>
+      <div class="header-row">
+        <label style="margin: 0;">Scenario Impact (<span id="activeCompoundBadge">Selected View</span>)</label>
+      </div>
       <div id="impactContainer" class="grid-4">
-        <div class="empty">Choose a scenario and click <strong>Compare My Routine</strong> to see how your total load, highest point, overlap time, and leftover amount at the end compare.</div>
+        <div class="empty">Choose a compound and scenario, then click <strong>Compare My Routine</strong>.</div>
       </div>
     </div>
 
     <div class="card">
-      <label style="margin: 0;">Active Level Over Time</label>
+      <div class="header-row">
+        <label style="margin: 0;">Active Level Over Time (<span id="chartCompoundBadge">Compound Curve</span>)</label>
+      </div>
       <div class="chart-wrap">
         <canvas id="pkChart"></canvas>
+      </div>
+    </div>
+
+    <div class="card">
+      <label style="margin: 0;">All Compounds — Individual Summaries</label>
+      <div id="compoundCardsContainer" class="compound-grid">
+        <div class="empty">Run a simulation to inspect per-compound peak, exposure (AUC), and residual levels.</div>
       </div>
     </div>
 
@@ -335,13 +390,16 @@
     const runBtn = document.getElementById("runBtn");
     const statusBox = document.getElementById("statusBox");
     const impactContainer = document.getElementById("impactContainer");
+    const compoundCardsContainer = document.getElementById("compoundCardsContainer");
     const rawJson = document.getElementById("rawJson");
     const overridePreset = document.getElementById("overridePreset");
     const customOverrideWrap = document.getElementById("customOverrideWrap");
     const eventOverridesJson = document.getElementById("eventOverridesJson");
+    const compoundFocus = document.getElementById("compoundFocus");
 
-    const PALETTE = ["#38bdf8", "#a855f7", "#f43f5e", "#14b8a6", "#eab308"];
+    const PALETTE = ["#38bdf8", "#f59e0b", "#a855f7", "#14b8a6", "#f43f5e"];
     let chartInstance = null;
+    let latestVizData = null;
 
     function setStatus(msg, type = "info") {
       statusBox.textContent = msg;
@@ -360,6 +418,34 @@
     function fmtSigned(n, unit = "") {
       const sign = n > 0 ? "+" : "";
       return `${sign}${n}${unit ? " " + unit : ""}`;
+    }
+
+    function resolveActiveFocus(data) {
+      const selected = compoundFocus.value;
+      const compounds = data.compounds || [];
+      if (selected === "all") return "all";
+      if (selected !== "auto") {
+        const match = compounds.find((c) => c.toLowerCase() === selected.toLowerCase());
+        return match || selected;
+      }
+      return compounds.length > 0 ? compounds[0] : "all";
+    }
+
+    function syncCompoundDropdown(compounds) {
+      const current = compoundFocus.value;
+      const staticOptions = ["auto", "all"];
+      Array.from(compoundFocus.options).forEach((opt) => {
+        if (!staticOptions.includes(opt.value)) opt.remove();
+      });
+      compounds.forEach((c) => {
+        const opt = document.createElement("option");
+        opt.value = c;
+        opt.textContent = `${c} Only`;
+        compoundFocus.insertBefore(opt, compoundFocus.querySelector('option[value="all"]'));
+      });
+      if (Array.from(compoundFocus.options).some((o) => o.value === current)) {
+        compoundFocus.value = current;
+      }
     }
 
     function applyOverridePreset(value) {
@@ -382,66 +468,93 @@
 
     overridePreset.addEventListener("change", (e) => applyOverridePreset(e.target.value));
 
-    function renderScenarioSummary(summary) {
+    function renderAllCompoundCards(data) {
+      const map = data.byCompoundSummary || {};
+      const entries = Object.values(map);
+      if (!entries.length) {
+        compoundCardsContainer.innerHTML = `<div class="empty">No compound data available in this window.</div>`;
+        return;
+      }
+
+      compoundCardsContainer.innerHTML = entries
+        .map((c) => {
+          const isEth = c.compound.toLowerCase() === "ethanol" || c.compound.toLowerCase() === "alcohol";
+          const modelLabel = c.kinetics === "zero-order" ? "Zero-Order Linear (~8,500 mg/hr)" : "First-Order Half-Life";
+          return `
+            <div class="comp-box${isEth ? " ethanol" : ""}">
+              <div class="comp-title">
+                <span>${c.compound}</span>
+                <span style="font-size: 0.74rem; color: var(--muted);">${modelLabel}</span>
+              </div>
+              <div class="impact-sub">
+                <strong>Peak:</strong> ${c.peakExposure.baselinePeakMg} mg → ${c.peakExposure.scenarioPeakMg} mg (${fmtSigned(c.peakExposure.deltaPeakMg, "mg")})
+              </div>
+              <div class="impact-sub">
+                <strong>Exposure (AUC):</strong> ${c.accumulation.baselineMgHours} → ${c.accumulation.scenarioMgHours} mg·h (${fmtSigned(c.accumulation.percentChange, "%")})
+              </div>
+              <div class="impact-sub">
+                <strong>Leftover at End:</strong> ${c.residualExposure.baselineResidualMg} mg → ${c.residualExposure.scenarioResidualMg} mg
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    function renderScenarioSummary(data, focus) {
+      const isAll = focus === "all";
+      const compSummary = !isAll ? data.byCompoundSummary?.[focus] : null;
+      const summary = compSummary || data.scenarioSummary;
+
+      document.getElementById("activeCompoundBadge").textContent = isAll
+        ? "All Compounds Combined"
+        : `${focus} Only`;
+
       if (!summary) {
-        impactContainer.className = "grid-4";
-        impactContainer.innerHTML = `<div class="empty">No comparison data was returned for this window.</div>`;
+        impactContainer.innerHTML = `<div class="empty">No logged entries found for ${focus} in this window.</div>`;
         return;
       }
 
       const acc = summary.accumulation;
       const pk = summary.peakExposure;
-      const ov = summary.overlapPeriods;
       const res = summary.residualExposure;
+      const ov = data.scenarioSummary?.overlapPeriods;
 
-      const accNote = acc.deltaMgHours < 0
-        ? "Lower overall exposure over the window."
-        : acc.deltaMgHours > 0
-          ? "Higher overall exposure over the window."
-          : "Same overall exposure as normal.";
+      const fourthCard = isAll && ov
+        ? `
+          <div class="impact-card">
+            <span>Cross-Compound Overlap</span>
+            <strong style="color: ${ov.deltaOverlapMinutes <= 0 ? "var(--success)" : "var(--warning)"};">
+              ${fmtSigned(ov.deltaOverlapMinutes, "min")}
+            </strong>
+            <div class="impact-sub">Windows: ${ov.baselineCount} → ${ov.scenarioCount} (${ov.baselineOverlapMinutes}m → ${ov.scenarioOverlapMinutes}m)</div>
+          </div>
+        `
+        : `
+          <div class="impact-card">
+            <span>Active Window Time</span>
+            <strong style="color: var(--accent);">
+              ${summary.activeMinutes?.scenario ?? 0} min
+            </strong>
+            <div class="impact-sub">Normal: ${summary.activeMinutes?.baseline ?? 0} min above active threshold</div>
+          </div>
+        `;
 
-      const pkNote = pk.deltaPeakMg < 0
-        ? "Highest point is lower than normal."
-        : pk.deltaPeakMg > 0
-          ? "Highest point reaches higher than normal."
-          : "Highest point stays the same.";
-
-      const ovNote = ov.deltaOverlapMinutes < 0
-        ? "Items overlap for less time."
-        : ov.deltaOverlapMinutes > 0
-          ? "Items overlap for longer."
-          : "Overlap time stays unchanged.";
-
-      const resNote = res.deltaResidualMg < 0
-        ? "Less remaining at the end of the window."
-        : res.deltaResidualMg > 0
-          ? "More remaining at the end of the window."
-          : "Same amount remaining at the end.";
-
-      impactContainer.className = "grid-4";
       impactContainer.innerHTML = `
         <div class="impact-card">
-          <span>Total Exposure</span>
+          <span>${isAll ? "Combined" : focus} Exposure</span>
           <strong style="color: ${acc.deltaMgHours <= 0 ? "var(--success)" : "var(--warning)"};">
             ${fmtSigned(acc.deltaMgHours, "mg·h")} (${fmtSigned(acc.percentChange, "%")})
           </strong>
-          <div class="impact-sub">${accNote} Normal: ${acc.baselineMgHours} → Test: ${acc.scenarioMgHours} mg·h</div>
+          <div class="impact-sub">Normal: ${acc.baselineMgHours} → Test: ${acc.scenarioMgHours} mg·h</div>
         </div>
 
         <div class="impact-card">
-          <span>Highest Peak</span>
+          <span>${isAll ? "Combined" : focus} Peak</span>
           <strong style="color: ${pk.deltaPeakMg <= 0 ? "var(--success)" : "var(--danger)"};">
             ${fmtSigned(pk.deltaPeakMg, "mg")}
           </strong>
-          <div class="impact-sub">${pkNote} Normal: ${pk.baselinePeakMg} mg → Test: ${pk.scenarioPeakMg} mg</div>
-        </div>
-
-        <div class="impact-card">
-          <span>Overlap Time</span>
-          <strong style="color: ${ov.deltaOverlapMinutes <= 0 ? "var(--success)" : "var(--warning)"};">
-            ${fmtSigned(ov.deltaOverlapMinutes, "min")}
-          </strong>
-          <div class="impact-sub">${ovNote} Windows: ${ov.baselineCount} → ${ov.scenarioCount} (${ov.baselineOverlapMinutes}m → ${ov.scenarioOverlapMinutes}m)</div>
+          <div class="impact-sub">Normal: ${pk.baselinePeakMg} mg → Test: ${pk.scenarioPeakMg} mg</div>
         </div>
 
         <div class="impact-card">
@@ -449,78 +562,107 @@
           <strong style="color: ${res.deltaResidualMg <= 0 ? "var(--success)" : "var(--warning)"};">
             ${fmtSigned(res.deltaResidualMg, "mg")}
           </strong>
-          <div class="impact-sub">${resNote} End: ${res.baselineResidualMg} mg → ${res.scenarioResidualMg} mg</div>
+          <div class="impact-sub">End: ${res.baselineResidualMg} mg → ${res.scenarioResidualMg} mg</div>
         </div>
+
+        ${fourthCard}
       `;
     }
 
-    function renderChart(data) {
+    function renderChart(data, focus) {
       const ctx = document.getElementById("pkChart").getContext("2d");
       if (chartInstance) chartInstance.destroy();
+
+      const isAll = focus === "all";
+      document.getElementById("chartCompoundBadge").textContent = isAll
+        ? "All Compounds"
+        : `${focus} Curve`;
 
       const labels = (data.timestamps || []).map((ts) =>
         new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
       );
 
       const datasets = [];
-      const upper = data.combinedExposure?.uncertaintyRange?.upperBoundMg || [];
-      const lower = data.combinedExposure?.uncertaintyRange?.lowerBoundMg || [];
 
-      if (upper.length && lower.length) {
+      if (!isAll && data.seriesByCompound?.[focus]) {
+        const bounds = data.boundsByCompound?.[focus];
+        if (bounds?.upperBoundMg?.length && bounds?.lowerBoundMg?.length) {
+          datasets.push({
+            label: `${focus} High Estimate (mg)`,
+            data: bounds.upperBoundMg,
+            borderColor: "rgba(148, 163, 184, 0.35)",
+            borderDash: [3, 3],
+            borderWidth: 1,
+            pointRadius: 0,
+            fill: "+1",
+            backgroundColor: "rgba(148, 163, 184, 0.12)",
+          });
+          datasets.push({
+            label: `${focus} Low Estimate (mg)`,
+            data: bounds.lowerBoundMg,
+            borderColor: "rgba(148, 163, 184, 0.35)",
+            borderDash: [3, 3],
+            borderWidth: 1,
+            pointRadius: 0,
+            fill: false,
+          });
+        }
+
         datasets.push({
-          label: "Typical High Estimate (mg)",
-          data: upper,
-          borderColor: "rgba(148, 163, 184, 0.35)",
-          borderDash: [3, 3],
-          borderWidth: 1,
-          pointRadius: 0,
-          fill: "+1",
-          backgroundColor: "rgba(148, 163, 184, 0.12)",
-        });
-        datasets.push({
-          label: "Typical Low Estimate (mg)",
-          data: lower,
-          borderColor: "rgba(148, 163, 184, 0.35)",
-          borderDash: [3, 3],
-          borderWidth: 1,
-          pointRadius: 0,
-          fill: false,
-        });
-      }
-
-      datasets.push({
-        label: "Normal Routine Combined (mg)",
-        data: data.combinedExposure?.baselineMg || [],
-        borderColor: "#22c55e",
-        backgroundColor: "#22c55e",
-        borderWidth: 2.5,
-        pointRadius: 1.5,
-        tension: 0.25,
-      });
-
-      datasets.push({
-        label: "What-If Scenario Combined (mg)",
-        data: data.scenarioComparison?.scenarioMg || [],
-        borderColor: "#f59e0b",
-        backgroundColor: "#f59e0b",
-        borderDash: [6, 4],
-        borderWidth: 2.2,
-        pointRadius: 1.5,
-        tension: 0.25,
-      });
-
-      (data.compounds || []).forEach((compound, idx) => {
-        const color = PALETTE[idx % PALETTE.length];
-        datasets.push({
-          label: `${compound} (Normal, mg)`,
-          data: data.seriesByCompound?.[compound] || [],
-          borderColor: color,
-          backgroundColor: color,
-          borderWidth: 1.6,
-          pointRadius: 0,
+          label: `${focus} — Normal Routine (mg)`,
+          data: data.seriesByCompound[focus] || [],
+          borderColor: "#22c55e",
+          backgroundColor: "#22c55e",
+          borderWidth: 2.5,
+          pointRadius: 1.5,
           tension: 0.25,
         });
-      });
+
+        datasets.push({
+          label: `${focus} — What-If Scenario (mg)`,
+          data: data.scenarioSeriesByCompound?.[focus] || [],
+          borderColor: "#f59e0b",
+          backgroundColor: "#f59e0b",
+          borderDash: [6, 4],
+          borderWidth: 2.3,
+          pointRadius: 1.5,
+          tension: 0.25,
+        });
+      } else {
+        datasets.push({
+          label: "Normal Routine Combined (mg)",
+          data: data.combinedExposure?.baselineMg || [],
+          borderColor: "#22c55e",
+          backgroundColor: "#22c55e",
+          borderWidth: 2.5,
+          pointRadius: 1.5,
+          tension: 0.25,
+        });
+
+        datasets.push({
+          label: "What-If Scenario Combined (mg)",
+          data: data.scenarioComparison?.scenarioMg || [],
+          borderColor: "#f59e0b",
+          backgroundColor: "#f59e0b",
+          borderDash: [6, 4],
+          borderWidth: 2.2,
+          pointRadius: 1.5,
+          tension: 0.25,
+        });
+
+        (data.compounds || []).forEach((compound, idx) => {
+          const color = PALETTE[idx % PALETTE.length];
+          datasets.push({
+            label: `${compound} (Normal, mg)`,
+            data: data.seriesByCompound?.[compound] || [],
+            borderColor: color,
+            backgroundColor: color,
+            borderWidth: 1.6,
+            pointRadius: 0,
+            tension: 0.25,
+          });
+        });
+      }
 
       chartInstance = new Chart(ctx, {
         type: "line",
@@ -536,12 +678,23 @@
               beginAtZero: true,
               ticks: { color: "#94a3b8" },
               grid: { color: "rgba(51, 65, 85, 0.4)" },
-              title: { display: true, text: "Estimated Active Amount (mg)", color: "#94a3b8" },
+              title: {
+                display: true,
+                text: isAll ? "Combined Active Amount (mg)" : `${focus} Active Amount (mg)`,
+                color: "#94a3b8",
+              },
             },
           },
         },
       });
     }
+
+    compoundFocus.addEventListener("change", () => {
+      if (!latestVizData) return;
+      const focus = resolveActiveFocus(latestVizData);
+      renderScenarioSummary(latestVizData, focus);
+      renderChart(latestVizData, focus);
+    });
 
     document.querySelectorAll(".btn-preset").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -593,6 +746,7 @@
             endTime,
             stepMinutes,
             scenario: {
+              targetCompound: "all",
               doseMultiplier,
               halfLifeMultiplier,
               shiftHours,
@@ -609,11 +763,16 @@
         localStorage.setItem(STORAGE_USER_KEY, username);
         localStorage.setItem(STORAGE_PASS_KEY, password);
 
+        latestVizData = data;
+        syncCompoundDropdown(data.compounds || []);
+        const focus = resolveActiveFocus(data);
+
         rawJson.textContent = JSON.stringify(data, null, 2);
-        renderScenarioSummary(data.scenarioSummary);
-        renderChart(data);
+        renderScenarioSummary(data, focus);
+        renderChart(data, focus);
+        renderAllCompoundCards(data);
         setStatus(
-          `Done! Checked ${data.eventCount} logged item(s) across ${data.timestamps?.length || 0} time points.`,
+          `Done! Checked ${data.eventCount} logged item(s) across ${(data.compounds || []).length} compound(s).`,
           "success"
         );
       } catch (err) {

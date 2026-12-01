@@ -44,7 +44,6 @@ function simulateSingleEventRemaining(doseMg, elapsedHours, cfg, durationScaleMu
   if (elapsedHours < 0 || doseMg <= 0) return 0;
 
   if (cfg.kinetics === "zero-order") {
-    // durationScaleMultiplier > 1 means ethanol stays longer -> slower mg/hr clearance rate
     const effectiveRate = cfg.eliminationRateMgPerHour / durationScaleMultiplier;
     return Math.max(0, doseMg - effectiveRate * elapsedHours);
   }
@@ -59,31 +58,31 @@ function applyScenarioToEvents(events, scenario = {}) {
   const safeDoseMult = Number.isFinite(doseMultiplier) ? doseMultiplier : 1.0;
   const shiftHours = Number(scenario.shiftHours ?? 0);
   const safeShiftHrs = Number.isFinite(shiftHours) ? shiftHours : 0;
+  const targetCompound = (scenario.targetCompound || "all").trim().toLowerCase();
 
   const overrides = Array.isArray(scenario.eventOverrides) ? scenario.eventOverrides : [];
   const byId = new Map();
   const byIndex = new Map();
 
   for (const ov of overrides) {
-    if (ov.id !== undefined && ov.id !== null) {
-      byId.set(String(ov.id), ov);
-    }
-    if (typeof ov.index === "number") {
-      byIndex.set(ov.index, ov);
-    }
+    if (ov.id !== undefined && ov.id !== null) byId.set(String(ov.id), ov);
+    if (typeof ov.index === "number") byIndex.set(ov.index, ov);
   }
 
   const modified = [];
   events.forEach((ev, idx) => {
     const ov = byId.get(String(ev.id)) ?? byIndex.get(idx) ?? null;
-    if (ov && ov.excluded === true) {
-      return;
-    }
+    if (ov && ov.excluded === true) return;
+
+    const evCompound = (ev.compound_name || "Unknown").trim().toLowerCase();
+    const matchesTarget = targetCompound === "all" || evCompound === targetCompound;
 
     const evDoseMult =
       ov && ov.doseMultiplier !== undefined && ov.doseMultiplier !== null
         ? Number(ov.doseMultiplier)
-        : safeDoseMult;
+        : matchesTarget
+          ? safeDoseMult
+          : 1.0;
 
     const baseDose =
       ov && ov.quantity_mg !== undefined && ov.quantity_mg !== null
@@ -93,33 +92,56 @@ function applyScenarioToEvents(events, scenario = {}) {
     const evShiftHrs =
       ov && ov.shiftHours !== undefined && ov.shiftHours !== null
         ? Number(ov.shiftHours)
-        : safeShiftHrs;
+        : matchesTarget
+          ? safeShiftHrs
+          : 0;
 
     const baseTimeMs =
       ov && ov.consumption_time
         ? new Date(ov.consumption_time).getTime()
         : new Date(ev.consumption_time).getTime();
 
-    const shiftedMs = baseTimeMs + evShiftHrs * 3600000;
-
     modified.push({
       ...ev,
       quantity_mg: Math.max(0, baseDose),
-      consumption_time: new Date(shiftedMs).toISOString(),
+      consumption_time: new Date(baseTimeMs + evShiftHrs * 3600000).toISOString(),
     });
   });
 
   return modified;
 }
 
-function simulateCurveGrid(events, compoundNames, startMs, endMs, stepMs, durationScaleMultiplier = 1.0) {
+function simulateCurveGrid(
+  events,
+  compoundNames,
+  startMs,
+  endMs,
+  stepMs,
+  durationScaleMultiplier = 1.0,
+  targetCompound = "all"
+) {
   const safeDurMult = Number(durationScaleMultiplier) > 0 ? Number(durationScaleMultiplier) : 1.0;
+  const cleanTarget = (targetCompound || "all").trim().toLowerCase();
   const stepHours = stepMs / 3600000;
 
   const timestamps = [];
   const seriesByCompound = {};
+  const boundsByCompound = {};
+  const metricsByCompound = {};
+
   for (const name of compoundNames) {
+    const cfg = getCompoundConfig(name);
     seriesByCompound[name] = [];
+    boundsByCompound[name] = { lowerBoundMg: [], upperBoundMg: [] };
+    metricsByCompound[name] = {
+      compound: name,
+      kinetics: cfg.kinetics,
+      peakMg: 0,
+      peakTime: new Date(startMs).toISOString(),
+      aucMgHours: 0,
+      residualMgAtEnd: 0,
+      activeMinutes: 0,
+    };
   }
 
   const combined = [];
@@ -142,8 +164,11 @@ function simulateCurveGrid(events, compoundNames, startMs, endMs, stepMs, durati
 
     for (const name of compoundNames) {
       const cfg = getCompoundConfig(name);
-      const fastScale = safeDurMult * (1 - cfg.varianceFactor);
-      const slowScale = safeDurMult * (1 + cfg.varianceFactor);
+      const appliesToThis = cleanTarget === "all" || name.toLowerCase() === cleanTarget;
+      const compDurMult = appliesToThis ? safeDurMult : 1.0;
+
+      const fastScale = compDurMult * (1 - cfg.varianceFactor);
+      const slowScale = compDurMult * (1 + cfg.varianceFactor);
 
       let compBase = 0;
       let compFast = 0;
@@ -155,14 +180,28 @@ function simulateCurveGrid(events, compoundNames, startMs, endMs, stepMs, durati
         const eventMs = new Date(ev.consumption_time).getTime();
         const elapsedHrs = (t - eventMs) / 3600000;
 
-        compBase += simulateSingleEventRemaining(dose, elapsedHrs, cfg, safeDurMult);
+        compBase += simulateSingleEventRemaining(dose, elapsedHrs, cfg, compDurMult);
         compFast += simulateSingleEventRemaining(dose, elapsedHrs, cfg, fastScale);
         compSlow += simulateSingleEventRemaining(dose, elapsedHrs, cfg, slowScale);
       }
 
-      seriesByCompound[name].push(Number(compBase.toFixed(2)));
+      const roundedComp = Number(compBase.toFixed(2));
+      seriesByCompound[name].push(roundedComp);
+      boundsByCompound[name].lowerBoundMg.push(Number(Math.min(compFast, compSlow).toFixed(2)));
+      boundsByCompound[name].upperBoundMg.push(Number(Math.max(compFast, compSlow).toFixed(2)));
+
+      const m = metricsByCompound[name];
+      if (compBase > m.peakMg) {
+        m.peakMg = compBase;
+        m.peakTime = iso;
+      }
       if (compBase >= cfg.activeThresholdMg) {
         activeCompounds++;
+        if (stepIdx > 0) m.activeMinutes += Math.round(stepMs / 60000);
+      }
+      if (stepIdx > 0) {
+        const prevComp = seriesByCompound[name][stepIdx - 1];
+        m.aucMgHours += ((prevComp + compBase) / 2) * stepHours;
       }
 
       totalBase += compBase;
@@ -185,6 +224,14 @@ function simulateCurveGrid(events, compoundNames, startMs, endMs, stepMs, durati
       const prevTotal = combined[stepIdx - 1];
       aucMgHours += ((prevTotal + totalBase) / 2) * stepHours;
     }
+  }
+
+  for (const name of compoundNames) {
+    const m = metricsByCompound[name];
+    const series = seriesByCompound[name];
+    m.peakMg = Number(m.peakMg.toFixed(2));
+    m.aucMgHours = Number(m.aucMgHours.toFixed(2));
+    m.residualMgAtEnd = series.length ? series[series.length - 1] : 0;
   }
 
   const windows = [];
@@ -213,9 +260,7 @@ function simulateCurveGrid(events, compoundNames, startMs, endMs, stepMs, durati
       currentWin = null;
     }
   }
-  if (currentWin) {
-    windows.push(currentWin);
-  }
+  if (currentWin) windows.push(currentWin);
 
   const totalOverlapMinutes = windows.reduce((acc, w) => acc + w.durationMinutes, 0);
   const residualMgAtEnd = combined.length ? combined[combined.length - 1] : 0;
@@ -223,6 +268,8 @@ function simulateCurveGrid(events, compoundNames, startMs, endMs, stepMs, durati
   return {
     timestamps,
     seriesByCompound,
+    boundsByCompound,
+    metricsByCompound,
     combined,
     lowerBound,
     upperBound,
@@ -249,6 +296,7 @@ function buildVisualizationPayload(events, startTimeIso, endTimeIso, stepMinutes
 
   const endMs = endTimeIso ? new Date(endTimeIso).getTime() : Date.now();
   const safeStepMs = Math.max(5, Math.min(180, Number(stepMinutes) || 30)) * 60 * 1000;
+  const targetCompound = scenario.targetCompound || "all";
 
   const modifiedEvents = applyScenarioToEvents(sorted, scenario);
   const compoundNames = Array.from(
@@ -258,19 +306,55 @@ function buildVisualizationPayload(events, startTimeIso, endTimeIso, stepMinutes
     ])
   );
 
-  const baselineSim = simulateCurveGrid(sorted, compoundNames, startMs, endMs, safeStepMs, 1.0);
+  const baselineSim = simulateCurveGrid(sorted, compoundNames, startMs, endMs, safeStepMs, 1.0, "all");
   const scenarioSim = simulateCurveGrid(
     modifiedEvents,
     compoundNames,
     startMs,
     endMs,
     safeStepMs,
-    scenario.halfLifeMultiplier ?? 1.0
+    scenario.halfLifeMultiplier ?? 1.0,
+    targetCompound
   );
 
   const deltaFromBaselineMg = scenarioSim.combined.map((val, idx) =>
     Number((val - baselineSim.combined[idx]).toFixed(2))
   );
+
+  const byCompoundSummary = {};
+  for (const name of compoundNames) {
+    const b = baselineSim.metricsByCompound[name];
+    const s = scenarioSim.metricsByCompound[name];
+    const aucDelta = Number((s.aucMgHours - b.aucMgHours).toFixed(2));
+    const aucPct = b.aucMgHours > 0 ? Number(((aucDelta / b.aucMgHours) * 100).toFixed(1)) : 0;
+
+    byCompoundSummary[name] = {
+      compound: name,
+      kinetics: b.kinetics,
+      accumulation: {
+        baselineMgHours: b.aucMgHours,
+        scenarioMgHours: s.aucMgHours,
+        deltaMgHours: aucDelta,
+        percentChange: aucPct,
+      },
+      peakExposure: {
+        baselinePeakMg: b.peakMg,
+        baselinePeakTime: b.peakTime,
+        scenarioPeakMg: s.peakMg,
+        scenarioPeakTime: s.peakTime,
+        deltaPeakMg: Number((s.peakMg - b.peakMg).toFixed(2)),
+      },
+      residualExposure: {
+        baselineResidualMg: b.residualMgAtEnd,
+        scenarioResidualMg: s.residualMgAtEnd,
+        deltaResidualMg: Number((s.residualMgAtEnd - b.residualMgAtEnd).toFixed(2)),
+      },
+      activeMinutes: {
+        baseline: b.activeMinutes,
+        scenario: s.activeMinutes,
+      },
+    };
+  }
 
   const aucDelta = Number((scenarioSim.aucMgHours - baselineSim.aucMgHours).toFixed(2));
   const aucPercentChange =
@@ -283,6 +367,8 @@ function buildVisualizationPayload(events, startTimeIso, endTimeIso, stepMinutes
     compounds: compoundNames,
     seriesByCompound: baselineSim.seriesByCompound,
     scenarioSeriesByCompound: scenarioSim.seriesByCompound,
+    boundsByCompound: baselineSim.boundsByCompound,
+    byCompoundSummary,
     combinedExposure: {
       baselineMg: baselineSim.combined,
       uncertaintyRange: {
@@ -294,6 +380,7 @@ function buildVisualizationPayload(events, startTimeIso, endTimeIso, stepMinutes
     overlapFlags: baselineSim.overlapFlags,
     scenarioComparison: {
       parameters: {
+        targetCompound,
         doseMultiplier: Number(scenario.doseMultiplier ?? 1.0),
         halfLifeMultiplier: Number(scenario.halfLifeMultiplier ?? 1.0),
         shiftHours: Number(scenario.shiftHours ?? 0),

@@ -233,6 +233,40 @@
             color: var(--accent);
         }
 
+        .compound-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-left: 4px solid var(--accent);
+            border-radius: 8px;
+            padding: 0.9rem 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .compound-card.ethanol-card {
+            border-left-color: var(--warning);
+        }
+
+        .compound-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+        }
+
+        .compound-name {
+            font-size: 0.98rem;
+            font-weight: 800;
+            color: var(--text);
+        }
+
+        .compound-meta {
+            font-size: 0.76rem;
+            color: var(--muted);
+        }
+
         .summary-text {
             font-size: 0.9rem;
             line-height: 1.55;
@@ -339,6 +373,7 @@
 
             .card,
             .section-block,
+            .compound-card,
             .stat-card {
                 background: #fff;
                 color: #111;
@@ -348,7 +383,8 @@
 
             .summary-text,
             ul.clean-list,
-            .chip {
+            .chip,
+            .compound-name {
                 color: #111;
             }
 
@@ -373,75 +409,51 @@
                     <h1>BioTrace X — AI Report Generator</h1>
 
                     <p class="subtitle">
-                        Turn your logged intake history (caffeine, alcohol/ethanol,
-                        and other tracked items) into a clear summary, timing
-                        insights, and next steps.
+                        Compound-specific breakdown of your logged intake history
+                        (caffeine, alcohol/ethanol, and other tracked items)
+                        with per-substance metrics, kinetics, and recommendations.
                     </p>
                 </div>
 
                 <div class="actions-row no-print">
-                    <button
-                        type="button"
-                        id="copyMdBtn"
-                        class="btn-secondary"
-                        disabled
-                    >
+                    <button type="button" id="copyMdBtn"
+                        class="btn-secondary" disabled>
                         Copy Markdown
                     </button>
 
-                    <button
-                        type="button"
-                        id="downloadMdBtn"
-                        class="btn-secondary"
-                        disabled
-                    >
+                    <button type="button" id="downloadMdBtn"
+                        class="btn-secondary" disabled>
                         Download .md
                     </button>
 
-                    <button
-                        type="button"
-                        id="printBtn"
-                        class="btn-secondary"
-                        disabled
-                    >
+                    <button type="button" id="printBtn"
+                        class="btn-secondary" disabled>
                         Print / Save PDF
                     </button>
                 </div>
             </div>
 
-            <form
-                id="reportForm"
-                style="display: flex; flex-direction: column; gap: 1rem;"
-            >
+            <form id="reportForm"
+                style="display: flex; flex-direction: column; gap: 1rem;">
+
                 <div class="grid-3">
 
                     <div>
                         <label for="username">Username</label>
-
-                        <input
-                            type="text"
-                            id="username"
+                        <input type="text" id="username"
                             placeholder="Enter your username"
-                            required
-                            autocomplete="username"
-                        >
+                            required autocomplete="username">
                     </div>
 
                     <div>
                         <label for="password">Password</label>
-
-                        <input
-                            type="password"
-                            id="password"
+                        <input type="password" id="password"
                             placeholder="Enter your password"
-                            required
-                            autocomplete="current-password"
-                        >
+                            required autocomplete="current-password">
                     </div>
 
                     <div>
                         <label for="windowPreset">Report Time Range</label>
-
                         <select id="windowPreset">
                             <option value="24h">Past 24 hours</option>
                             <option value="48h">Past 2 days</option>
@@ -458,13 +470,14 @@
                     </button>
 
                     <span class="hint" style="margin: 0;">
-                        Uses your saved account history and generates a
-                        structured summary.
+                        Uses your saved account history and generates
+                        compound-specific insights.
                     </span>
                 </div>
             </form>
 
-            <div id="statusBox" class="status" role="status" aria-live="polite"></div>
+            <div id="statusBox" class="status"
+                role="status" aria-live="polite"></div>
 
         </div>
 
@@ -472,8 +485,8 @@
 
             <div class="empty">
                 Enter your credentials, pick a time range, and click
-                <strong>Generate My Report</strong> to view your summary,
-                key numbers, timing highlights, and recommendations.
+                <strong>Generate My Report</strong> to view compound-specific
+                breakdowns, key numbers, timing highlights, and recommendations.
             </div>
 
         </div>
@@ -527,7 +540,6 @@
 
         // --------------------------------------------------
         // HTML ESCAPING
-        // Prevents HTML injection when displaying API data.
         // --------------------------------------------------
 
         function escapeHtml(value) {
@@ -596,7 +608,151 @@
         }
 
         // --------------------------------------------------
-        // REPORT RENDERING
+        // LIST RENDERING
+        // --------------------------------------------------
+
+        function renderList(items, emptyText) {
+            if (!Array.isArray(items) || items.length === 0) {
+                return `
+                    <p class="hint" style="margin: 0;">
+                        ${escapeHtml(emptyText)}
+                    </p>
+                `;
+            }
+
+            return `
+                <ul class="clean-list">
+                    ${items.map(item => `
+                        <li>${escapeHtml(item)}</li>
+                    `).join("")}
+                </ul>
+            `;
+        }
+
+        // --------------------------------------------------
+        // COMPOUND-SPECIFIC BREAKDOWNS
+        // --------------------------------------------------
+
+        function renderCompoundBreakdowns(report, stats) {
+            const breakdowns = Array.isArray(report.compoundBreakdowns)
+                ? report.compoundBreakdowns
+                : [];
+
+            const preMap = stats.byCompoundBreakdown || {};
+
+            // Use detailed compound breakdowns from the API.
+
+            if (breakdowns.length > 0) {
+                return breakdowns.map(cb => {
+                    const name = cb.compound || "Compound";
+                    const lower = name.toLowerCase();
+
+                    const isEth =
+                        lower === "ethanol" ||
+                        lower === "alcohol";
+
+                    const pre = preMap[name] || {};
+
+                    const drinkSuffix =
+                        pre.estimatedStandardDrinks !== undefined
+                            ? ` · ~${pre.estimatedStandardDrinks} std drinks`
+                            : "";
+
+                    return `
+                        <div class="compound-card${isEth ? " ethanol-card" : ""}">
+
+                            <div class="compound-header">
+                                <span class="compound-name">
+                                    ${escapeHtml(name)}
+                                </span>
+
+                                <span class="compound-meta">
+                                    ${escapeHtml(
+                                        cb.totalSummary ||
+                                        `${pre.totalMg ?? 0} mg (${pre.eventCount ?? 0} entries)`
+                                    )}${escapeHtml(drinkSuffix)}
+                                </span>
+                            </div>
+
+                            ${cb.kineticsLabel ? `
+                                <div class="compound-meta">
+                                    Model: ${escapeHtml(cb.kineticsLabel)}
+                                </div>
+                            ` : ""}
+
+                            ${cb.overview ? `
+                                <p class="summary-text">
+                                    ${escapeHtml(cb.overview)}
+                                </p>
+                            ` : ""}
+
+                            ${renderList(
+                                cb.findings,
+                                `No specific findings for ${name}.`
+                            )}
+
+                            ${renderList(
+                                cb.recommendations,
+                                `No specific recommendations for ${name}.`
+                            )}
+
+                        </div>
+                    `;
+                }).join("");
+            }
+
+            // Fallback to the pre-calculated compound data.
+
+            const entries = Object.entries(preMap);
+
+            if (entries.length === 0) {
+                return `
+                    <p class="hint" style="margin: 0;">
+                        No compound breakdown available.
+                    </p>
+                `;
+            }
+
+            return entries.map(([name, info]) => {
+                const lower = name.toLowerCase();
+
+                const isEth =
+                    lower === "ethanol" ||
+                    lower === "alcohol";
+
+                const drinkInfo =
+                    info.estimatedStandardDrinks !== undefined
+                        ? ` (~${info.estimatedStandardDrinks} std drinks)`
+                        : "";
+
+                return `
+                    <div class="compound-card${isEth ? " ethanol-card" : ""}">
+
+                        <div class="compound-header">
+                            <span class="compound-name">
+                                ${escapeHtml(name)}
+                            </span>
+
+                            <span class="compound-meta">
+                                ${escapeHtml(info.totalMg)} mg
+                                ${escapeHtml(drinkInfo)}
+                                · ${escapeHtml(info.eventCount)} log(s)
+                            </span>
+                        </div>
+
+                        <div class="compound-meta">
+                            Kinetics: ${escapeHtml(info.kinetics)}
+                            · Avg/active day:
+                            ${escapeHtml(info.avgDailyMg)} mg/day
+                        </div>
+
+                    </div>
+                `;
+            }).join("");
+        }
+
+        // --------------------------------------------------
+        // MAIN REPORT
         // --------------------------------------------------
 
         function renderReport(data) {
@@ -624,7 +780,7 @@
             // KEY METRICS
 
             const metricCardsHtml = metrics.length
-                ? metrics.map((metric) => `
+                ? metrics.map(metric => `
                     <div class="stat-card">
                         <span>${escapeHtml(metric.label)}</span>
                         <strong>${escapeHtml(metric.value)}</strong>
@@ -652,7 +808,7 @@
                     </div>
                 `;
 
-            // ETHANOL CHIP
+            // ETHANOL TOTAL
 
             const ethanolChipHtml =
                 Number(stats.ethanolMg || 0) > 0
@@ -660,12 +816,14 @@
                         <span class="chip ethanol-chip">
                             Ethanol Total:
                             ${escapeHtml(stats.ethanolMg)} mg
-                            (~${escapeHtml(stats.estimatedEthanolStandardDrinks)} std drinks)
+                            (~${escapeHtml(
+                                stats.estimatedEthanolStandardDrinks
+                            )} std drinks)
                         </span>
                     `
                     : "";
 
-            // COMPOUND CHIPS
+            // COMPOUND TOTALS
 
             const compoundChipsHtml =
                 compoundEntries.length || ethanolChipHtml
@@ -683,42 +841,23 @@
                     `
                     : "";
 
-            // LIST RENDERING
-
-            function renderList(items, emptyText) {
-                if (!items.length) {
-                    return `
-                        <p class="hint" style="margin: 0;">
-                            ${escapeHtml(emptyText)}
-                        </p>
-                    `;
-                }
-
-                return `
-                    <ul class="clean-list">
-                        ${items.map((item) => `
-                            <li>${escapeHtml(item)}</li>
-                        `).join("")}
-                    </ul>
-                `;
-            }
-
-            // MAIN REPORT
+            // BUILD REPORT HTML
 
             reportContainer.innerHTML = `
                 <div>
                     <h1>
                         ${escapeHtml(
                             report.reportTitle ||
-                            "BioTrace X Consumption Report"
+                            "BioTrace X Compound-Specific Report"
                         )}
                     </h1>
 
                     <p class="subtitle">
                         Prepared for
-                        <strong>@${escapeHtml(data.username || latestUsername)}</strong>
-                        ·
-                        ${escapeHtml(stats.eventCount ?? 0)}
+                        <strong>
+                            @${escapeHtml(data.username || latestUsername)}
+                        </strong>
+                        · ${escapeHtml(stats.eventCount ?? 0)}
                         entry/entries across
                         ${escapeHtml(stats.activeDays ?? 0)}
                         active day(s)
@@ -744,12 +883,20 @@
 
                 <div class="section-block">
                     <div class="section-title">
-                        Key Patterns & Exposure Insights
+                        Compound-Specific Breakdowns
+                    </div>
+
+                    ${renderCompoundBreakdowns(report, stats)}
+                </div>
+
+                <div class="section-block">
+                    <div class="section-title">
+                        Cross-Compound & Pattern Findings
                     </div>
 
                     ${renderList(
                         findings,
-                        "No specific pattern insights were highlighted."
+                        "No cross-compound pattern insights were highlighted."
                     )}
                 </div>
 
@@ -766,7 +913,7 @@
 
                 <div class="section-block">
                     <div class="section-title">
-                        Practical Next Steps
+                        Overall Next Steps
                     </div>
 
                     ${renderList(
@@ -796,9 +943,7 @@
         // --------------------------------------------------
 
         copyMdBtn.addEventListener("click", async function () {
-            if (!latestMarkdown) {
-                return;
-            }
+            if (!latestMarkdown) return;
 
             try {
                 await navigator.clipboard.writeText(latestMarkdown);
@@ -807,6 +952,7 @@
                     "Report Markdown copied to clipboard.",
                     "success"
                 );
+
             } catch (error) {
                 setStatus(
                     "Could not copy automatically. You can copy from the Markdown section below.",
@@ -820,19 +966,14 @@
         // --------------------------------------------------
 
         downloadMdBtn.addEventListener("click", function () {
-            if (!latestMarkdown) {
-                return;
-            }
+            if (!latestMarkdown) return;
 
             const blob = new Blob(
                 [latestMarkdown],
-                {
-                    type: "text/markdown;charset=utf-8"
-                }
+                { type: "text/markdown;charset=utf-8" }
             );
 
             const url = URL.createObjectURL(blob);
-
             const link = document.createElement("a");
 
             const dateStamp = new Date()
@@ -907,12 +1048,11 @@
             setExportButtonsEnabled(false);
 
             setStatus(
-                "Reviewing your history and building your report..."
+                "Reviewing your history and building compound-specific report..."
             );
 
             try {
                 const startTime = getStartTime(preset);
-
                 const endTime = new Date().toISOString();
 
                 const response = await fetch(REPORT_URL, {
@@ -948,8 +1088,7 @@
                     );
                 }
 
-                // Save username only.
-                // Password is intentionally NOT saved in localStorage.
+                // Save username only. Do not save the password.
 
                 try {
                     localStorage.setItem(
@@ -957,7 +1096,7 @@
                         username
                     );
                 } catch (error) {
-                    // Continue even if browser storage is unavailable.
+                    // Continue if browser storage is unavailable.
                 }
 
                 if (!data.hasHistory) {
@@ -974,7 +1113,7 @@
                 renderReport(data);
 
                 setStatus(
-                    `Report ready for @${username}.`,
+                    `Compound-specific report ready for @${username}.`,
                     "success"
                 );
 
@@ -1004,6 +1143,7 @@
                     document.getElementById("username").value =
                         savedUser;
                 }
+
             } catch (error) {
                 // Browser storage may be unavailable.
             }
