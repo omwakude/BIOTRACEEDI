@@ -1,0 +1,12 @@
+{
+  "name": "biotrace-viz-engine",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "biotrace-db",
+      "database_id": "6e708b7b-7c16-4973-bb69-2b993f26ecfd"
+    }
+  ]
+}

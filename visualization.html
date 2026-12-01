@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BioTrace X — What-If Routine Simulator</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #090d16;
+      --surface: #111827;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0284c7;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 1.5rem 1rem;
+      display: flex;
+      justify-content: center;
+    }
+
+    .shell {
+      width: 100%;
+      max-width: 940px;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.3rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    h1 { font-size: 1.4rem; font-weight: 800; }
+    .subtitle { color: var(--muted); font-size: 0.88rem; line-height: 1.45; margin-top: 0.2rem; }
+    .hint { color: var(--muted); font-size: 0.76rem; margin-top: 0.3rem; line-height: 1.35; }
+
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.85rem; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.85rem; }
+
+    @media (max-width: 800px) { .grid-4 { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 650px) { .grid-3, .grid-4, .grid-2 { grid-template-columns: 1fr; } }
+
+    label {
+      display: block;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 0.35rem;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.65rem 0.8rem;
+      border-radius: 8px;
+      font-size: 0.88rem;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    textarea {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      min-height: 82px;
+      resize: vertical;
+    }
+
+    .preset-bar { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
+    button {
+      background: var(--accent);
+      color: #090d16;
+      font-weight: 700;
+      border: none;
+      padding: 0.72rem 1.1rem;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+
+    button:hover { background: var(--accent-hover); color: #fff; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    button.btn-preset {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 0.48rem 0.78rem;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+
+    button.btn-preset:hover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+      color: var(--text);
+    }
+
+    .status {
+      font-size: 0.85rem;
+      padding: 0.7rem 0.9rem;
+      border-radius: 8px;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: var(--accent);
+      display: none;
+    }
+
+    .status.error {
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.35);
+      color: var(--danger);
+    }
+
+    .status.success {
+      background: rgba(34, 197, 94, 0.12);
+      border-color: rgba(34, 197, 94, 0.35);
+      color: var(--success);
+    }
+
+    .impact-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 0.9rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.28rem;
+    }
+
+    .impact-card span {
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .impact-card strong { font-size: 1.15rem; font-weight: 800; }
+    .impact-sub { font-size: 0.76rem; color: #cbd5e1; line-height: 1.38; }
+
+    .chart-wrap { position: relative; height: 380px; width: 100%; }
+
+    .empty {
+      color: var(--muted);
+      font-size: 0.86rem;
+      padding: 1.1rem;
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+      text-align: center;
+      line-height: 1.45;
+    }
+
+    details.debug-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.9rem 1.2rem;
+    }
+
+    details.debug-box summary {
+      cursor: pointer;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--muted);
+      list-style: none;
+    }
+
+    details.debug-box[open] summary {
+      margin-bottom: 0.75rem;
+      color: var(--text);
+    }
+
+    pre {
+      background: #090d16;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.85rem;
+      font-size: 0.78rem;
+      color: #cbd5e1;
+      overflow-x: auto;
+      max-height: 240px;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="card">
+      <div>
+        <h1>BioTrace X — What-If Routine Simulator</h1>
+        <p class="subtitle">Test how changing amounts, timing, or how long things stay in your system affects your daily pattern compared to your normal routine.</p>
+      </div>
+
+      <form id="vizForm" style="display: flex; flex-direction: column; gap: 1rem;">
+        <div class="grid-3">
+          <div>
+            <label for="username">Username</label>
+            <input type="text" id="username" placeholder="Enter your username" required autocomplete="username" />
+          </div>
+          <div>
+            <label for="password">Password</label>
+            <input type="password" id="password" placeholder="Enter your password" required autocomplete="current-password" />
+          </div>
+          <div>
+            <label for="windowPreset">History Range</label>
+            <select id="windowPreset">
+              <option value="24h" selected>Past 24 hours</option>
+              <option value="48h">Past 2 days</option>
+              <option value="7d">Past 7 days</option>
+              <option value="all">Everything logged so far</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label>One-Click Scenarios</label>
+          <div class="preset-bar">
+            <button type="button" class="btn-preset" data-dose="0.5" data-shift="0" data-hl="1">Half the Amount</button>
+            <button type="button" class="btn-preset" data-dose="1" data-shift="-2" data-hl="1">2 Hours Earlier</button>
+            <button type="button" class="btn-preset" data-dose="1" data-shift="2" data-hl="1">2 Hours Later</button>
+            <button type="button" class="btn-preset" data-dose="1" data-shift="0" data-hl="1.3">Stays Longer (+30%)</button>
+            <button type="button" class="btn-preset" data-dose="1" data-shift="0" data-hl="0.8">Clears Faster (-20%)</button>
+            <button type="button" class="btn-preset" data-dose="1" data-shift="0" data-hl="1">Keep Normal Routine</button>
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div>
+            <label for="doseMultiplier">Amount Scale</label>
+            <input type="number" id="doseMultiplier" step="0.05" min="0" max="4" value="0.5" />
+            <div class="hint">1.0 = normal amount, 0.5 = half, 1.5 = one and a half times</div>
+          </div>
+          <div>
+            <label for="halfLifeMultiplier">Duration Scale (How Long It Lasts)</label>
+            <input type="number" id="halfLifeMultiplier" step="0.05" min="0.25" max="3" value="1.0" />
+            <div class="hint">1.0 = normal rate, higher = lingers longer, lower = clears quicker</div>
+          </div>
+          <div>
+            <label for="shiftHours">Timing Shift (Hours)</label>
+            <input type="number" id="shiftHours" step="0.5" min="-12" max="12" value="0" />
+            <div class="hint">Negative moves times earlier (e.g., -2 = 2h earlier); positive moves later</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <label for="overridePreset">Specific Item Adjustment (Optional)</label>
+            <select id="overridePreset">
+              <option value="none" selected>No single-item change</option>
+              <option value="skip_first">Skip the first logged item (index 0)</option>
+              <option value="half_first">Cut the first logged item in half (0.5x)</option>
+              <option value="delay_first">Push the first logged item 1 hour later</option>
+              <option value="custom">Custom adjustment (edit JSON box)</option>
+            </select>
+            <div class="hint">Apply a tweak to one specific entry instead of everything at once.</div>
+          </div>
+          <div>
+            <label for="stepMinutes">Graph Smoothness (Minutes per Point)</label>
+            <select id="stepMinutes">
+              <option value="15">Every 15 minutes (finest)</option>
+              <option value="30" selected>Every 30 minutes (balanced)</option>
+              <option value="60">Every 60 minutes (faster)</option>
+            </select>
+            <div class="hint">Smaller intervals show sharper peaks; larger intervals load quicker.</div>
+          </div>
+        </div>
+
+        <div id="customOverrideWrap" style="display: none;">
+          <label for="eventOverridesJson">Custom Single-Item Rules (JSON Array)</label>
+          <textarea id="eventOverridesJson">[]</textarea>
+          <div class="hint">Example: <code>[{"index":0,"doseMultiplier":0}]</code> skips the first item, or <code>[{"index":0,"shiftHours":1.5}]</code> shifts it 1.5 hours later.</div>
+        </div>
+
+        <div style="display: flex; justify-content: flex-start;">
+          <button type="submit" id="runBtn">Compare My Routine</button>
+        </div>
+      </form>
+
+      <div id="statusBox" class="status"></div>
+    </div>
+
+    <div class="card">
+      <label style="margin: 0;">What Changed vs. Your Normal Routine</label>
+      <div id="impactContainer" class="grid-4">
+        <div class="empty">Choose a scenario and click <strong>Compare My Routine</strong> to see how your total load, highest point, overlap time, and leftover amount at the end compare.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <label style="margin: 0;">Active Level Over Time</label>
+      <div class="chart-wrap">
+        <canvas id="pkChart"></canvas>
+      </div>
+    </div>
+
+    <details class="debug-box">
+      <summary>Technical Details (Raw Response JSON)</summary>
+      <pre id="rawJson">{}</pre>
+    </details>
+  </div>
+
+  <script>
+    const VIZ_URL = "https://biotrace-viz-engine.startup1technologymanager.workers.dev";
+    const STORAGE_USER_KEY = "biotrace_current_username";
+    const STORAGE_PASS_KEY = "biotrace_current_password";
+
+    const form = document.getElementById("vizForm");
+    const runBtn = document.getElementById("runBtn");
+    const statusBox = document.getElementById("statusBox");
+    const impactContainer = document.getElementById("impactContainer");
+    const rawJson = document.getElementById("rawJson");
+    const overridePreset = document.getElementById("overridePreset");
+    const customOverrideWrap = document.getElementById("customOverrideWrap");
+    const eventOverridesJson = document.getElementById("eventOverridesJson");
+
+    const PALETTE = ["#38bdf8", "#a855f7", "#f43f5e", "#14b8a6", "#eab308"];
+    let chartInstance = null;
+
+    function setStatus(msg, type = "info") {
+      statusBox.textContent = msg;
+      statusBox.className = `status ${type === "error" ? "error" : type === "success" ? "success" : ""}`;
+      statusBox.style.display = "block";
+    }
+
+    function getStartTime(preset) {
+      const now = Date.now();
+      if (preset === "24h") return new Date(now - 24 * 3600 * 1000).toISOString();
+      if (preset === "48h") return new Date(now - 48 * 3600 * 1000).toISOString();
+      if (preset === "7d") return new Date(now - 7 * 24 * 3600 * 1000).toISOString();
+      return null;
+    }
+
+    function fmtSigned(n, unit = "") {
+      const sign = n > 0 ? "+" : "";
+      return `${sign}${n}${unit ? " " + unit : ""}`;
+    }
+
+    function applyOverridePreset(value) {
+      if (value === "none") {
+        eventOverridesJson.value = "[]";
+        customOverrideWrap.style.display = "none";
+      } else if (value === "skip_first") {
+        eventOverridesJson.value = JSON.stringify([{ index: 0, doseMultiplier: 0 }], null, 2);
+        customOverrideWrap.style.display = "none";
+      } else if (value === "half_first") {
+        eventOverridesJson.value = JSON.stringify([{ index: 0, doseMultiplier: 0.5 }], null, 2);
+        customOverrideWrap.style.display = "none";
+      } else if (value === "delay_first") {
+        eventOverridesJson.value = JSON.stringify([{ index: 0, shiftHours: 1 }], null, 2);
+        customOverrideWrap.style.display = "none";
+      } else {
+        customOverrideWrap.style.display = "block";
+      }
+    }
+
+    overridePreset.addEventListener("change", (e) => applyOverridePreset(e.target.value));
+
+    function renderScenarioSummary(summary) {
+      if (!summary) {
+        impactContainer.className = "grid-4";
+        impactContainer.innerHTML = `<div class="empty">No comparison data was returned for this window.</div>`;
+        return;
+      }
+
+      const acc = summary.accumulation;
+      const pk = summary.peakExposure;
+      const ov = summary.overlapPeriods;
+      const res = summary.residualExposure;
+
+      const accNote = acc.deltaMgHours < 0
+        ? "Lower overall exposure over the window."
+        : acc.deltaMgHours > 0
+          ? "Higher overall exposure over the window."
+          : "Same overall exposure as normal.";
+
+      const pkNote = pk.deltaPeakMg < 0
+        ? "Highest point is lower than normal."
+        : pk.deltaPeakMg > 0
+          ? "Highest point reaches higher than normal."
+          : "Highest point stays the same.";
+
+      const ovNote = ov.deltaOverlapMinutes < 0
+        ? "Items overlap for less time."
+        : ov.deltaOverlapMinutes > 0
+          ? "Items overlap for longer."
+          : "Overlap time stays unchanged.";
+
+      const resNote = res.deltaResidualMg < 0
+        ? "Less remaining at the end of the window."
+        : res.deltaResidualMg > 0
+          ? "More remaining at the end of the window."
+          : "Same amount remaining at the end.";
+
+      impactContainer.className = "grid-4";
+      impactContainer.innerHTML = `
+        <div class="impact-card">
+          <span>Total Exposure</span>
+          <strong style="color: ${acc.deltaMgHours <= 0 ? "var(--success)" : "var(--warning)"};">
+            ${fmtSigned(acc.deltaMgHours, "mg·h")} (${fmtSigned(acc.percentChange, "%")})
+          </strong>
+          <div class="impact-sub">${accNote} Normal: ${acc.baselineMgHours} → Test: ${acc.scenarioMgHours} mg·h</div>
+        </div>
+
+        <div class="impact-card">
+          <span>Highest Peak</span>
+          <strong style="color: ${pk.deltaPeakMg <= 0 ? "var(--success)" : "var(--danger)"};">
+            ${fmtSigned(pk.deltaPeakMg, "mg")}
+          </strong>
+          <div class="impact-sub">${pkNote} Normal: ${pk.baselinePeakMg} mg → Test: ${pk.scenarioPeakMg} mg</div>
+        </div>
+
+        <div class="impact-card">
+          <span>Overlap Time</span>
+          <strong style="color: ${ov.deltaOverlapMinutes <= 0 ? "var(--success)" : "var(--warning)"};">
+            ${fmtSigned(ov.deltaOverlapMinutes, "min")}
+          </strong>
+          <div class="impact-sub">${ovNote} Windows: ${ov.baselineCount} → ${ov.scenarioCount} (${ov.baselineOverlapMinutes}m → ${ov.scenarioOverlapMinutes}m)</div>
+        </div>
+
+        <div class="impact-card">
+          <span>Leftover at End</span>
+          <strong style="color: ${res.deltaResidualMg <= 0 ? "var(--success)" : "var(--warning)"};">
+            ${fmtSigned(res.deltaResidualMg, "mg")}
+          </strong>
+          <div class="impact-sub">${resNote} End: ${res.baselineResidualMg} mg → ${res.scenarioResidualMg} mg</div>
+        </div>
+      `;
+    }
+
+    function renderChart(data) {
+      const ctx = document.getElementById("pkChart").getContext("2d");
+      if (chartInstance) chartInstance.destroy();
+
+      const labels = (data.timestamps || []).map((ts) =>
+        new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+      );
+
+      const datasets = [];
+      const upper = data.combinedExposure?.uncertaintyRange?.upperBoundMg || [];
+      const lower = data.combinedExposure?.uncertaintyRange?.lowerBoundMg || [];
+
+      if (upper.length && lower.length) {
+        datasets.push({
+          label: "Typical High Estimate (mg)",
+          data: upper,
+          borderColor: "rgba(148, 163, 184, 0.35)",
+          borderDash: [3, 3],
+          borderWidth: 1,
+          pointRadius: 0,
+          fill: "+1",
+          backgroundColor: "rgba(148, 163, 184, 0.12)",
+        });
+        datasets.push({
+          label: "Typical Low Estimate (mg)",
+          data: lower,
+          borderColor: "rgba(148, 163, 184, 0.35)",
+          borderDash: [3, 3],
+          borderWidth: 1,
+          pointRadius: 0,
+          fill: false,
+        });
+      }
+
+      datasets.push({
+        label: "Normal Routine Combined (mg)",
+        data: data.combinedExposure?.baselineMg || [],
+        borderColor: "#22c55e",
+        backgroundColor: "#22c55e",
+        borderWidth: 2.5,
+        pointRadius: 1.5,
+        tension: 0.25,
+      });
+
+      datasets.push({
+        label: "What-If Scenario Combined (mg)",
+        data: data.scenarioComparison?.scenarioMg || [],
+        borderColor: "#f59e0b",
+        backgroundColor: "#f59e0b",
+        borderDash: [6, 4],
+        borderWidth: 2.2,
+        pointRadius: 1.5,
+        tension: 0.25,
+      });
+
+      (data.compounds || []).forEach((compound, idx) => {
+        const color = PALETTE[idx % PALETTE.length];
+        datasets.push({
+          label: `${compound} (Normal, mg)`,
+          data: data.seriesByCompound?.[compound] || [],
+          borderColor: color,
+          backgroundColor: color,
+          borderWidth: 1.6,
+          pointRadius: 0,
+          tension: 0.25,
+        });
+      });
+
+      chartInstance = new Chart(ctx, {
+        type: "line",
+        data: { labels, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: { legend: { labels: { color: "#e2e8f0", boxWidth: 14 } } },
+          scales: {
+            x: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(51, 65, 85, 0.4)" } },
+            y: {
+              beginAtZero: true,
+              ticks: { color: "#94a3b8" },
+              grid: { color: "rgba(51, 65, 85, 0.4)" },
+              title: { display: true, text: "Estimated Active Amount (mg)", color: "#94a3b8" },
+            },
+          },
+        },
+      });
+    }
+
+    document.querySelectorAll(".btn-preset").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.getElementById("doseMultiplier").value = btn.dataset.dose;
+        document.getElementById("shiftHours").value = btn.dataset.shift;
+        document.getElementById("halfLifeMultiplier").value = btn.dataset.hl;
+      });
+    });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const username = document.getElementById("username").value.trim();
+      const password = document.getElementById("password").value;
+      const preset = document.getElementById("windowPreset").value;
+      const doseMultiplier = Number(document.getElementById("doseMultiplier").value);
+      const halfLifeMultiplier = Number(document.getElementById("halfLifeMultiplier").value);
+      const shiftHours = Number(document.getElementById("shiftHours").value);
+      const stepMinutes = Number(document.getElementById("stepMinutes").value);
+
+      let eventOverrides = [];
+      try {
+        const parsed = JSON.parse(eventOverridesJson.value || "[]");
+        if (!Array.isArray(parsed)) throw new Error("Single-item overrides must be a list ([...]).");
+        eventOverrides = parsed;
+      } catch (err) {
+        setStatus(`Couldn't read custom item rules: ${err.message}`, "error");
+        return;
+      }
+
+      if (!username || !password) return;
+
+      runBtn.disabled = true;
+      setStatus("Comparing your normal routine against your what-if scenario...");
+
+      try {
+        const startTime = getStartTime(preset);
+        const endTime = new Date().toISOString();
+
+        const res = await fetch(VIZ_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Password": password,
+          },
+          body: JSON.stringify({
+            username,
+            password,
+            startTime,
+            endTime,
+            stepMinutes,
+            scenario: {
+              doseMultiplier,
+              halfLifeMultiplier,
+              shiftHours,
+              eventOverrides,
+            },
+          }),
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || "Could not complete the scenario comparison.");
+        }
+
+        localStorage.setItem(STORAGE_USER_KEY, username);
+        localStorage.setItem(STORAGE_PASS_KEY, password);
+
+        rawJson.textContent = JSON.stringify(data, null, 2);
+        renderScenarioSummary(data.scenarioSummary);
+        renderChart(data);
+        setStatus(
+          `Done! Checked ${data.eventCount} logged item(s) across ${data.timestamps?.length || 0} time points.`,
+          "success"
+        );
+      } catch (err) {
+        setStatus(err.message, "error");
+      } finally {
+        runBtn.disabled = false;
+      }
+    });
+
+    window.addEventListener("DOMContentLoaded", () => {
+      const savedUser = localStorage.getItem(STORAGE_USER_KEY);
+      const savedPass = localStorage.getItem(STORAGE_PASS_KEY);
+      if (savedUser) document.getElementById("username").value = savedUser;
+      if (savedPass) document.getElementById("password").value = savedPass;
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BioTrace X — Pharmacokinetic & Benchmark Tracker</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --surface: #111827;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0284c7;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 1.5rem 1rem;
+    }
+
+    .app-shell {
+      width: 100%;
+      max-width: 820px;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    .auth-wrapper {
+      min-height: 85vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .auth-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 2rem;
+      width: 100%;
+      max-width: 420px;
+      display: flex;
+      flex-direction: column;
+      gap: 1.15rem;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.45);
+    }
+
+    .brand-badge {
+      display: inline-block;
+      background: rgba(56, 189, 248, 0.12);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      width: fit-content;
+    }
+
+    h1 { font-size: 1.55rem; font-weight: 800; letter-spacing: -0.02em; }
+    .subtitle { color: var(--muted); font-size: 0.88rem; line-height: 1.45; }
+
+    .topbar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.9rem 1.25rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+
+    .user-pill {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--success);
+      box-shadow: 0 0 8px var(--success);
+    }
+
+    .topbar-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.35rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    label {
+      display: block;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 0.4rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    input[type="text"],
+    input[type="password"],
+    input[type="datetime-local"],
+    select {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.75rem 0.9rem;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    select, input[type="datetime-local"] {
+      padding: 0.52rem 0.75rem;
+      font-size: 0.85rem;
+    }
+
+    input:focus, select:focus { border-color: var(--accent); }
+
+    button, a.nav-btn {
+      background: var(--accent);
+      color: #090d16;
+      font-weight: 700;
+      border: none;
+      padding: 0.78rem 1.15rem;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      cursor: pointer;
+      transition: all 0.15s;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    button:hover, a.nav-btn:hover { background: var(--accent-hover); color: #fff; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.btn-sm, a.btn-sm { padding: 0.5rem 0.85rem; font-size: 0.82rem; white-space: nowrap; }
+
+    button.btn-ghost, a.btn-ghost {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    button.btn-ghost:hover, a.btn-ghost:hover {
+      border-color: var(--accent);
+      color: var(--text);
+      background: rgba(56, 189, 248, 0.08);
+    }
+
+    button.btn-danger {
+      background: transparent;
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: var(--danger);
+    }
+
+    button.btn-danger:hover {
+      background: rgba(239, 68, 68, 0.15);
+      color: #fff;
+    }
+
+    .status {
+      font-size: 0.85rem;
+      padding: 0.65rem 0.9rem;
+      border-radius: 8px;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: var(--accent);
+      display: none;
+    }
+
+    .status.error {
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.35);
+      color: var(--danger);
+    }
+
+    .status.success {
+      background: rgba(34, 197, 94, 0.12);
+      border-color: rgba(34, 197, 94, 0.35);
+      color: var(--success);
+    }
+
+    .hero-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.85rem;
+    }
+
+    @media (max-width: 600px) {
+      .hero-stats { grid-template-columns: 1fr; }
+    }
+
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem;
+    }
+
+    .stat-card span {
+      display: block;
+      font-size: 0.74rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 0.3rem;
+    }
+
+    .stat-card strong { font-size: 1.5rem; font-weight: 800; }
+    .stat-active strong { color: var(--success); }
+    .stat-intake strong { color: var(--accent); }
+    .stat-meta strong { color: var(--warning); }
+
+    .benchmark-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.75rem;
+    }
+
+    @media (max-width: 650px) {
+      .benchmark-grid { grid-template-columns: 1fr; }
+    }
+
+    .bench-metric {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.85rem;
+    }
+
+    .bench-metric span {
+      display: block;
+      font-size: 0.72rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 0.25rem;
+    }
+
+    .bench-metric strong { font-size: 1.2rem; font-weight: 800; }
+
+    .assessment-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+    }
+
+    .assessment-box.severity-info { border-left: 4px solid var(--accent); }
+    .assessment-box.severity-optimal { border-left: 4px solid var(--success); }
+    .assessment-box.severity-warn { border-left: 4px solid var(--warning); }
+    .assessment-box.severity-high { border-left: 4px solid var(--danger); }
+
+    .tag {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 0.2rem 0.6rem;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .tag-info { background: rgba(56, 189, 248, 0.15); color: var(--accent); }
+    .tag-optimal { background: rgba(34, 197, 94, 0.15); color: var(--success); }
+    .tag-warn { background: rgba(245, 158, 11, 0.15); color: var(--warning); }
+    .tag-high { background: rgba(239, 68, 68, 0.15); color: var(--danger); }
+
+    .event-list { display: flex; flex-direction: column; gap: 0.65rem; }
+
+    .event-item {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--success);
+      border-radius: 8px;
+      padding: 0.9rem 1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+    }
+
+    .event-title { font-weight: 700; font-size: 0.98rem; }
+    .event-meta { font-size: 0.8rem; color: var(--muted); margin-top: 0.2rem; }
+
+    .pill-active {
+      background: rgba(34, 197, 94, 0.15);
+      color: var(--success);
+      border: 1px solid rgba(34, 197, 94, 0.3);
+      padding: 0.28rem 0.7rem;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--muted);
+      padding: 1.5rem 1rem;
+      font-size: 0.86rem;
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+
+    <!-- ==================== 1. AUTHENTICATION GATE ==================== -->
+    <div id="authView" class="auth-wrapper">
+      <form id="authForm" class="auth-card">
+        <span class="brand-badge">BioTrace X • D1 Cloud Sync</span>
+        <div>
+          <h1>Sign In or Create Account</h1>
+          <p class="subtitle">
+            Enter your username and password to view pharmacokinetic levels, benchmarks, and stored D1 logs.
+          </p>
+        </div>
+
+        <div>
+          <label for="authUsername">Username</label>
+          <input type="text" id="authUsername" placeholder="e.g., om_wakude" required autocomplete="username" />
+        </div>
+
+        <div>
+          <label for="authPassword">Password</label>
+          <input type="password" id="authPassword" placeholder="Enter your password" required autocomplete="current-password" />
+        </div>
+
+        <button type="submit" id="authBtn">Continue to Tracker</button>
+        <div id="authStatus" class="status"></div>
+      </form>
+    </div>
+
+    <!-- ==================== 2. TRACKER, BENCHMARK & LOGS VIEW ==================== -->
+    <div id="appView" class="hidden" style="display: flex; flex-direction: column; gap: 1.25rem;">
+
+      <!-- Top Navigation Bar -->
+      <div class="topbar">
+        <div class="user-pill">
+          <span class="dot"></span>
+          <span>BioTrace X Tracker</span>
+          <span style="color: var(--muted);">|</span>
+          <span id="displayUsername" style="color: var(--accent);"></span>
+        </div>
+        <div class="topbar-actions">
+          <a href="index.html" class="nav-btn btn-sm">← Intake & Control Panel</a>
+          <button id="refreshBtn" class="btn-sm btn-ghost" title="Recalculate active levels right now">↻ Refresh</button>
+          <button id="clearHistoryBtn" class="btn-sm btn-danger">Clear D1 Logs</button>
+          <button id="logoutBtn" class="btn-sm btn-ghost">Logout</button>
+        </div>
+      </div>
+
+      <div id="appStatus" class="status"></div>
+
+      <!-- Live Pharmacokinetic Summary (Worker 3: caffeine-math-formula) -->
+      <div id="stats" class="hero-stats">
+        <div class="stat-card stat-active">
+          <span>Active In System Now</span>
+          <strong id="statActive">0 mg</strong>
+        </div>
+        <div class="stat-card stat-intake">
+          <span>Total Logged Intake</span>
+          <strong id="statIntake">0 mg</strong>
+        </div>
+        <div class="stat-card stat-meta">
+          <span>Metabolized / Cleared</span>
+          <strong id="statMetabolized">0 mg</strong>
+        </div>
+      </div>
+
+      <!-- Timeframe Analysis & Industry Benchmark (Worker 4: biotrace-pattern-analyzer) -->
+      <div id="benchmark" class="card">
+        <div class="section-header" style="flex-wrap: wrap; gap: 0.75rem;">
+          <div>
+            <label style="margin: 0;">Caffeine Benchmark & Effects Analysis</label>
+            <span id="activeWindowText" style="font-size: 0.78rem; color: var(--muted);">Window: Last 24 Hours</span>
+          </div>
+
+          <div style="display: flex; gap: 0.45rem; align-items: center;">
+            <select id="timeframeSelect">
+              <option value="24h" selected>Last 24 Hours</option>
+              <option value="7d">Last 7 Days</option>
+              <option value="30d">Last 30 Days</option>
+              <option value="all">All Stored History</option>
+              <option value="custom">Custom Range...</option>
+            </select>
+            <button id="applyTimeframeBtn" class="btn-sm">Analyze</button>
+          </div>
+        </div>
+
+        <div id="customRangeRow" class="hidden" style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+          <div>
+            <label for="customStart">Start Time</label>
+            <input type="datetime-local" id="customStart" />
+          </div>
+          <div>
+            <label for="customEnd">End Time</label>
+            <input type="datetime-local" id="customEnd" />
+          </div>
+        </div>
+
+        <div id="benchmarkContainer">
+          <div class="empty-state">Log a caffeine intake on the Intake page to compare your daily average against industry limits.</div>
+        </div>
+      </div>
+
+      <!-- Stored Consumption Events History -->
+      <div id="history" class="card">
+        <div class="section-header">
+          <label style="margin: 0;">Stored D1 Consumption Events (<span id="eventCountLabel">0</span>)</label>
+          <span id="lastEvaluatedLabel" style="font-size: 0.78rem; color: var(--muted);"></span>
+        </div>
+
+        <div id="eventsContainer" class="event-list">
+          <div class="empty-state">No consumption events logged yet. Add your first intake on the Intake page!</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    const DB_URL       = "https://biotrace-events-db.startup1technologymanager.workers.dev";
+    const FORMULA_URL  = "https://caffeine-math-formula.startup1technologymanager.workers.dev";
+    const ANALYZER_URL = "https://biotrace-pattern-analyzer.startup1technologymanager.workers.dev";
+
+    const STORAGE_USER_KEY = "biotrace_current_username";
+    const STORAGE_PASS_KEY = "biotrace_current_password";
+
+    let sessionUser = null;
+    let sessionPass = null;
+
+    const authView = document.getElementById("authView");
+    const appView = document.getElementById("appView");
+    const authForm = document.getElementById("authForm");
+    const authBtn = document.getElementById("authBtn");
+    const authStatus = document.getElementById("authStatus");
+    const authUsernameInput = document.getElementById("authUsername");
+    const authPasswordInput = document.getElementById("authPassword");
+
+    const displayUsername = document.getElementById("displayUsername");
+    const appStatus = document.getElementById("appStatus");
+    const refreshBtn = document.getElementById("refreshBtn");
+    const clearHistoryBtn = document.getElementById("clearHistoryBtn");
+    const logoutBtn = document.getElementById("logoutBtn");
+
+    const eventsContainer = document.getElementById("eventsContainer");
+    const benchmarkContainer = document.getElementById("benchmarkContainer");
+
+    function showStatus(el, msg, type = "info") {
+      el.textContent = msg;
+      el.className = "status" + (type === "error" ? " error" : type === "success" ? " success" : "");
+      el.style.display = "block";
+    }
+
+    function hideStatus(el) {
+      el.style.display = "none";
+    }
+
+    function getSelectedTimeWindow() {
+      const mode = document.getElementById("timeframeSelect").value;
+      const now = new Date();
+      const endTime = now.toISOString();
+
+      if (mode === "24h") {
+        return {
+          startTime: new Date(now.getTime() - 24 * 3600 * 1000).toISOString(),
+          endTime,
+          label: "Last 24 Hours",
+        };
+      }
+      if (mode === "7d") {
+        return {
+          startTime: new Date(now.getTime() - 7 * 24 * 3600 * 1000).toISOString(),
+          endTime,
+          label: "Last 7 Days",
+        };
+      }
+      if (mode === "30d") {
+        return {
+          startTime: new Date(now.getTime() - 30 * 24 * 3600 * 1000).toISOString(),
+          endTime,
+          label: "Last 30 Days",
+        };
+      }
+      if (mode === "custom") {
+        const startVal = document.getElementById("customStart").value;
+        const endVal = document.getElementById("customEnd").value;
+        if (!startVal || !endVal) {
+          throw new Error("Select both a Start Time and End Time for custom range analysis.");
+        }
+        return {
+          startTime: new Date(startVal).toISOString(),
+          endTime: new Date(endVal).toISOString(),
+          label: `${new Date(startVal).toLocaleString()} → ${new Date(endVal).toLocaleString()}`,
+        };
+      }
+      return { startTime: null, endTime, label: "All Stored History" };
+    }
+
+    function renderBenchmarkResults(data) {
+      if (!data.hasData) {
+        benchmarkContainer.innerHTML = `<div class="empty-state">${data.message || "No caffeine events found in this timeframe."}</div>`;
+        return;
+      }
+
+      const { userMetrics, industryComparison, assessment } = data;
+      const ceilingDelta = industryComparison.differenceFromCeilingMg;
+      const optimalDelta = industryComparison.differenceFromOptimalMg;
+
+      const ceilingSign = ceilingDelta > 0 ? `+${ceilingDelta}` : `${ceilingDelta}`;
+      const optimalSign = optimalDelta > 0 ? `+${optimalDelta}` : `${optimalDelta}`;
+
+      benchmarkContainer.innerHTML = `
+        <div style="display: flex; flex-direction: column; gap: 0.85rem;">
+          <div class="benchmark-grid">
+            <div class="bench-metric">
+              <span>User Avg Daily Intake</span>
+              <strong style="color: var(--accent);">${userMetrics.avgDailyIntakeMg} mg/day</strong>
+              <div style="font-size: 0.74rem; color: var(--muted); margin-top: 0.2rem;">
+                Avg active body load: ${userMetrics.avgActiveBodyLoadMg} mg
+              </div>
+            </div>
+
+            <div class="bench-metric">
+              <span>Vs. 400 mg Safe Ceiling</span>
+              <strong style="color: ${ceilingDelta > 0 ? "var(--danger)" : "var(--success)"};">
+                ${ceilingSign} mg (${industryComparison.ceilingUtilizationPercent}%)
+              </strong>
+              <div style="font-size: 0.74rem; color: var(--muted); margin-top: 0.2rem;">
+                FDA/EFSA adult limit: 400 mg/day
+              </div>
+            </div>
+
+            <div class="bench-metric">
+              <span>Vs. 200 mg Focus Band</span>
+              <strong style="color: ${optimalDelta > 0 ? "var(--warning)" : "var(--success)"};">
+                ${optimalSign} mg
+              </strong>
+              <div style="font-size: 0.74rem; color: var(--muted); margin-top: 0.2rem;">
+                Optimal focus target: 200 mg/day
+              </div>
+            </div>
+          </div>
+
+          <div class="assessment-box severity-${assessment.severity}">
+            <div class="section-header">
+              <strong style="font-size: 0.95rem;">${assessment.status}</strong>
+              <span class="tag tag-${assessment.severity}">${userMetrics.activeDaysCount} Active Day(s)</span>
+            </div>
+            <div style="font-size: 0.84rem; color: var(--muted); line-height: 1.45;">
+              <strong style="color: var(--text);">Documented Physiological Effect:</strong> ${assessment.documentedEffect}
+            </div>
+            <div style="font-size: 0.84rem; color: var(--text); line-height: 1.45; background: rgba(255,255,255,0.03); padding: 0.65rem 0.8rem; border-radius: 6px;">
+              <strong>Recommendation:</strong> ${assessment.actionableSuggestion}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    async function runTimeframeAnalysis() {
+      if (!sessionUser) return;
+      const { startTime, endTime, label } = getSelectedTimeWindow();
+      document.getElementById("activeWindowText").textContent = `Window: ${label}`;
+
+      const res = await fetch(ANALYZER_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: sessionUser,
+          startTime,
+          endTime,
+          timezoneOffsetMinutes: new Date().getTimezoneOffset(),
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Pattern analyzer worker failed.");
+      }
+
+      renderBenchmarkResults(data);
+    }
+
+    async function calculateAndRenderEvents(events) {
+      document.getElementById("eventCountLabel").textContent = events.length;
+
+      if (!events || events.length === 0) {
+        document.getElementById("statActive").textContent = "0 mg";
+        document.getElementById("statIntake").textContent = "0 mg";
+        document.getElementById("statMetabolized").textContent = "0 mg";
+        document.getElementById("lastEvaluatedLabel").textContent = "";
+        eventsContainer.innerHTML = `<div class="empty-state">No consumption events logged yet. Add your first intake on the Intake page!</div>`;
+        benchmarkContainer.innerHTML = `<div class="empty-state">Log a caffeine intake to compare your daily average against industry limits.</div>`;
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      const [formulaRes] = await Promise.all([
+        fetch(FORMULA_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ currentTime: nowIso, events }),
+        }),
+        runTimeframeAnalysis(),
+      ]);
+
+      const formulaData = await formulaRes.json();
+      if (!formulaRes.ok || !formulaData.success) {
+        throw new Error(formulaData.error || "Decay formula worker failed.");
+      }
+
+      document.getElementById("statActive").textContent = `${formulaData.total.remainingMg} mg (${formulaData.total.percentageRemaining}%)`;
+      document.getElementById("statIntake").textContent = `${formulaData.total.intakeMg} mg`;
+      document.getElementById("statMetabolized").textContent = `${formulaData.total.metabolizedMg} mg`;
+      document.getElementById("lastEvaluatedLabel").textContent = `Updated ${new Date().toLocaleTimeString()}`;
+
+      eventsContainer.innerHTML = "";
+      [...formulaData.events].reverse().forEach((ev) => {
+        const div = document.createElement("div");
+        div.className = "event-item";
+        div.innerHTML = `
+          <div>
+            <div class="event-title">${ev.compound_name} — ${ev.doseMg} mg</div>
+            <div class="event-meta">
+              ${new Date(ev.consumption_time).toLocaleString()} • ${ev.elapsedHours.toFixed(2)} hrs ago • Metabolized: ${ev.metabolizedMg} mg
+            </div>
+          </div>
+          <span class="pill-active">${ev.remainingMg} mg active</span>
+        `;
+        eventsContainer.appendChild(div);
+      });
+    }
+
+    async function loginAndSync(username, password, isAutoLogin = false) {
+      authBtn.disabled = true;
+      showStatus(
+        authStatus,
+        isAutoLogin ? `Restoring session for @${username}...` : "Authenticating with Cloudflare D1..."
+      );
+
+      try {
+        const res = await fetch(`${DB_URL}?username=${encodeURIComponent(username)}`, {
+          method: "GET",
+          headers: { "X-Password": password },
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          localStorage.removeItem(STORAGE_PASS_KEY);
+          throw new Error(data.error || "Authentication failed.");
+        }
+
+        sessionUser = username;
+        sessionPass = password;
+        localStorage.setItem(STORAGE_USER_KEY, sessionUser);
+        localStorage.setItem(STORAGE_PASS_KEY, sessionPass);
+
+        displayUsername.textContent = `@${sessionUser}`;
+        authView.classList.add("hidden");
+        appView.classList.remove("hidden");
+        hideStatus(authStatus);
+
+        if (data.isNewUser) {
+          showStatus(appStatus, `Welcome @${sessionUser}! New account created in D1.`, "success");
+        } else {
+          showStatus(appStatus, `Synced ${data.eventCount} stored event(s) for @${sessionUser}.`, "success");
+        }
+
+        await calculateAndRenderEvents(data.events);
+      } catch (err) {
+        showStatus(authStatus, err.message, "error");
+      } finally {
+        authBtn.disabled = false;
+      }
+    }
+
+    authForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const username = authUsernameInput.value.trim();
+      const password = authPasswordInput.value;
+      if (!username || !password) return;
+      await loginAndSync(username, password, false);
+    });
+
+    document.getElementById("timeframeSelect").addEventListener("change", (e) => {
+      const customRow = document.getElementById("customRangeRow");
+      if (e.target.value === "custom") {
+        customRow.classList.remove("hidden");
+      } else {
+        customRow.classList.add("hidden");
+        runTimeframeAnalysis().catch((err) => showStatus(appStatus, err.message, "error"));
+      }
+    });
+
+    document.getElementById("applyTimeframeBtn").addEventListener("click", () => {
+      runTimeframeAnalysis().catch((err) => showStatus(appStatus, err.message, "error"));
+    });
+
+    refreshBtn.addEventListener("click", async () => {
+      refreshBtn.disabled = true;
+      try {
+        showStatus(appStatus, "Syncing from D1 & recalculating...");
+        const res = await fetch(`${DB_URL}?username=${encodeURIComponent(sessionUser)}`, {
+          method: "GET",
+          headers: { "X-Password": sessionPass },
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error);
+
+        await calculateAndRenderEvents(data.events);
+        showStatus(appStatus, "Levels & benchmark analysis refreshed.", "success");
+      } catch (err) {
+        showStatus(appStatus, err.message, "error");
+      } finally {
+        refreshBtn.disabled = false;
+      }
+    });
+
+    clearHistoryBtn.addEventListener("click", async () => {
+      if (!confirm(`Delete all stored consumption logs for @${sessionUser} in D1?`)) return;
+
+      clearHistoryBtn.disabled = true;
+      try {
+        showStatus(appStatus, "Deleting logs from D1...");
+        const res = await fetch(`${DB_URL}?username=${encodeURIComponent(sessionUser)}`, {
+          method: "DELETE",
+          headers: { "X-Password": sessionPass },
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error);
+
+        await calculateAndRenderEvents([]);
+        showStatus(appStatus, "All D1 consumption logs cleared.", "success");
+      } catch (err) {
+        showStatus(appStatus, err.message, "error");
+      } finally {
+        clearHistoryBtn.disabled = false;
+      }
+    });
+
+    logoutBtn.addEventListener("click", () => {
+      const lastUser = sessionUser;
+      sessionUser = null;
+      sessionPass = null;
+      localStorage.removeItem(STORAGE_PASS_KEY);
+
+      authUsernameInput.value = lastUser || "";
+      authPasswordInput.value = "";
+      hideStatus(appStatus);
+      appView.classList.add("hidden");
+      authView.classList.remove("hidden");
+    });
+
+    window.addEventListener("DOMContentLoaded", () => {
+      const savedUser = localStorage.getItem(STORAGE_USER_KEY);
+      const savedPass = localStorage.getItem(STORAGE_PASS_KEY);
+
+      if (savedUser) authUsernameInput.value = savedUser;
+      if (savedUser && savedPass) loginAndSync(savedUser, savedPass, true);
+    });
+  </script>
+</body>
+</html>

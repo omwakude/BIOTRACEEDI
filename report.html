@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BioTrace X — AI Report Generator</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --surface: #111827;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0284c7;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 1.5rem 1rem;
+      display: flex;
+      justify-content: center;
+    }
+
+    .shell {
+      width: 100%;
+      max-width: 920px;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.3rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    h1 { font-size: 1.4rem; font-weight: 800; }
+    .subtitle { color: var(--muted); font-size: 0.88rem; line-height: 1.45; margin-top: 0.25rem; }
+    .hint { color: var(--muted); font-size: 0.76rem; margin-top: 0.3rem; line-height: 1.35; }
+
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.85rem; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem; }
+
+    @media (max-width: 800px) { .grid-4 { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 650px) { .grid-3, .grid-4 { grid-template-columns: 1fr; } }
+
+    label {
+      display: block;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 0.35rem;
+    }
+
+    input, select {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.65rem 0.8rem;
+      border-radius: 8px;
+      font-size: 0.88rem;
+    }
+
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .actions-row {
+      display: flex;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    button {
+      background: var(--accent);
+      color: #090d16;
+      font-weight: 700;
+      border: none;
+      padding: 0.7rem 1.1rem;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+
+    button:hover { background: var(--accent-hover); color: #fff; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    button.btn-secondary {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 0.52rem 0.85rem;
+      font-size: 0.8rem;
+    }
+
+    button.btn-secondary:hover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+    }
+
+    .status {
+      font-size: 0.85rem;
+      padding: 0.7rem 0.9rem;
+      border-radius: 8px;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: var(--accent);
+      display: none;
+    }
+
+    .status.error {
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.35);
+      color: var(--danger);
+    }
+
+    .status.success {
+      background: rgba(34, 197, 94, 0.12);
+      border-color: rgba(34, 197, 94, 0.35);
+      color: var(--success);
+    }
+
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 0.9rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    .stat-card span {
+      font-size: 0.73rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .stat-card strong {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .section-block {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+    }
+
+    .section-title {
+      font-size: 0.92rem;
+      font-weight: 800;
+      color: var(--accent);
+    }
+
+    .summary-text {
+      font-size: 0.9rem;
+      line-height: 1.55;
+      color: #e2e8f0;
+    }
+
+    ul.clean-list {
+      padding-left: 1.2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+      font-size: 0.87rem;
+      line-height: 1.48;
+      color: #e2e8f0;
+    }
+
+    .chip-row {
+      display: flex;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+      margin-top: 0.2rem;
+    }
+
+    .chip {
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: var(--text);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 0.3rem 0.65rem;
+      border-radius: 999px;
+    }
+
+    .disclaimer-box {
+      font-size: 0.78rem;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      padding-top: 0.75rem;
+      font-style: italic;
+    }
+
+    .empty {
+      color: var(--muted);
+      font-size: 0.88rem;
+      padding: 1.25rem;
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+      text-align: center;
+      line-height: 1.5;
+    }
+
+    details.md-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.9rem 1.2rem;
+    }
+
+    details.md-box summary {
+      cursor: pointer;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--muted);
+      list-style: none;
+    }
+
+    details.md-box[open] summary {
+      margin-bottom: 0.75rem;
+      color: var(--text);
+    }
+
+    pre {
+      background: #090d16;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.85rem;
+      font-size: 0.78rem;
+      color: #cbd5e1;
+      overflow-x: auto;
+      max-height: 260px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    @media print {
+      body { background: #fff; color: #111; padding: 0; }
+      .card.form-card, .status, details.md-box, .no-print { display: none !important; }
+      .card, .section-block, .stat-card {
+        background: #fff;
+        color: #111;
+        border-color: #cbd5e1;
+      }
+      .summary-text, ul.clean-list, .chip { color: #111; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="card form-card">
+      <div class="top-bar">
+        <div>
+          <h1>BioTrace X — AI Report Generator</h1>
+          <p class="subtitle">Turn your logged intake history into an easy-to-read summary, timing insights, and practical next steps.</p>
+        </div>
+        <div class="actions-row no-print">
+          <button type="button" id="copyMdBtn" class="btn-secondary" disabled>Copy Markdown</button>
+          <button type="button" id="downloadMdBtn" class="btn-secondary" disabled>Download .md</button>
+          <button type="button" id="printBtn" class="btn-secondary" disabled>Print / Save PDF</button>
+        </div>
+      </div>
+
+      <form id="reportForm" style="display: flex; flex-direction: column; gap: 1rem;">
+        <div class="grid-3">
+          <div>
+            <label for="username">Username</label>
+            <input type="text" id="username" placeholder="Enter your username" required autocomplete="username" />
+          </div>
+          <div>
+            <label for="password">Password</label>
+            <input type="password" id="password" placeholder="Enter your password" required autocomplete="current-password" />
+          </div>
+          <div>
+            <label for="windowPreset">Report Time Range</label>
+            <select id="windowPreset">
+              <option value="24h">Past 24 hours</option>
+              <option value="48h">Past 2 days</option>
+              <option value="7d" selected>Past 7 days</option>
+              <option value="all">Everything logged so far</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="actions-row">
+          <button type="submit" id="generateBtn">Generate My Report</button>
+          <span class="hint" style="margin: 0;">Uses your saved account history and generates a structured summary.</span>
+        </div>
+      </form>
+
+      <div id="statusBox" class="status"></div>
+    </div>
+
+    <div id="reportContainer" class="card">
+      <div class="empty">
+        Enter your credentials, pick a time range, and click <strong>Generate My Report</strong> to view your summary, key numbers, timing highlights, and recommendations.
+      </div>
+    </div>
+
+    <details class="md-box">
+      <summary>Formatted Markdown Output</summary>
+      <pre id="markdownPreview">No report generated yet.</pre>
+    </details>
+  </div>
+
+  <script>
+    const REPORT_URL = "https://biotrace-report-generator.startup1technologymanager.workers.dev";
+    const STORAGE_USER_KEY = "biotrace_current_username";
+    const STORAGE_PASS_KEY = "biotrace_current_password";
+
+    const form = document.getElementById("reportForm");
+    const generateBtn = document.getElementById("generateBtn");
+    const copyMdBtn = document.getElementById("copyMdBtn");
+    const downloadMdBtn = document.getElementById("downloadMdBtn");
+    const printBtn = document.getElementById("printBtn");
+    const statusBox = document.getElementById("statusBox");
+    const reportContainer = document.getElementById("reportContainer");
+    const markdownPreview = document.getElementById("markdownPreview");
+
+    let latestMarkdown = "";
+    let latestUsername = "user";
+
+    function setStatus(msg, type = "info") {
+      statusBox.textContent = msg;
+      statusBox.className = `status ${type === "error" ? "error" : type === "success" ? "success" : ""}`;
+      statusBox.style.display = "block";
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function getStartTime(preset) {
+      const now = Date.now();
+      if (preset === "24h") return new Date(now - 24 * 3600 * 1000).toISOString();
+      if (preset === "48h") return new Date(now - 48 * 3600 * 1000).toISOString();
+      if (preset === "7d") return new Date(now - 7 * 24 * 3600 * 1000).toISOString();
+      return null;
+    }
+
+    function setExportButtonsEnabled(enabled) {
+      copyMdBtn.disabled = !enabled;
+      downloadMdBtn.disabled = !enabled;
+      printBtn.disabled = !enabled;
+    }
+
+    function renderEmptyHistory(message) {
+      reportContainer.innerHTML = `
+        <div class="empty">
+          <strong>Nothing Logged in This Range</strong><br />
+          ${escapeHtml(message || "No intake entries were found for the selected time window. Try switching to Past 7 days or Everything logged so far.")}
+        </div>
+      `;
+      markdownPreview.textContent = "No markdown generated because no entries were found.";
+      latestMarkdown = "";
+      setExportButtonsEnabled(false);
+    }
+
+    function renderReport(data) {
+      const report = data.report || {};
+      const stats = data.preStats || {};
+      const metrics = Array.isArray(report.keyMetrics) ? report.keyMetrics : [];
+      const findings = Array.isArray(report.exposureAndPatternFindings) ? report.exposureAndPatternFindings : [];
+      const highlights = Array.isArray(report.chronologicalHighlights) ? report.chronologicalHighlights : [];
+      const recommendations = Array.isArray(report.actionableRecommendations) ? report.actionableRecommendations : [];
+      const compoundEntries = Object.entries(stats.byCompound || {});
+
+      const metricCardsHtml = metrics.length
+        ? metrics
+            .map(
+              (m) => `
+            <div class="stat-card">
+              <span>${escapeHtml(m.label)}</span>
+              <strong>${escapeHtml(m.value)}</strong>
+            </div>
+          `
+            )
+            .join("")
+        : `
+          <div class="stat-card">
+            <span>Total Intake</span>
+            <strong>${escapeHtml(stats.totalMg ?? 0)} mg</strong>
+          </div>
+          <div class="stat-card">
+            <span>Daily Average</span>
+            <strong>${escapeHtml(stats.avgDailyMg ?? 0)} mg/day</strong>
+          </div>
+          <div class="stat-card">
+            <span>Logged Entries</span>
+            <strong>${escapeHtml(stats.eventCount ?? 0)}</strong>
+          </div>
+          <div class="stat-card">
+            <span>Active Days</span>
+            <strong>${escapeHtml(stats.activeDays ?? 0)}</strong>
+          </div>
+        `;
+
+      const compoundChipsHtml = compoundEntries.length
+        ? `
+          <div class="chip-row">
+            ${compoundEntries
+              .map(([name, mg]) => `<span class="chip">${escapeHtml(name)}: ${escapeHtml(mg)} mg</span>`)
+              .join("")}
+          </div>
+        `
+        : "";
+
+      const listHtml = (items, emptyText) =>
+        items.length
+          ? `<ul class="clean-list">${items.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`
+          : `<p class="hint" style="margin:0;">${escapeHtml(emptyText)}</p>`;
+
+      reportContainer.innerHTML = `
+        <div>
+          <h1>${escapeHtml(report.reportTitle || "BioTrace X Consumption Report")}</h1>
+          <p class="subtitle">
+            Prepared for <strong>@${escapeHtml(data.username || latestUsername)}</strong> ·
+            ${escapeHtml(stats.eventCount ?? 0)} entry/entries across ${escapeHtml(stats.activeDays ?? 0)} active day(s)
+          </p>
+        </div>
+
+        <div class="grid-4">${metricCardsHtml}</div>
+
+        <div class="section-block">
+          <div class="section-title">Overview</div>
+          <p class="summary-text">${escapeHtml(report.executiveSummary || "No summary available.")}</p>
+          ${compoundChipsHtml}
+        </div>
+
+        <div class="section-block">
+          <div class="section-title">Key Patterns & Exposure Insights</div>
+          ${listHtml(findings, "No specific pattern insights were highlighted.")}
+        </div>
+
+        <div class="section-block">
+          <div class="section-title">Timeline & Stacking Highlights</div>
+          ${listHtml(highlights, "No chronological highlights were listed.")}
+        </div>
+
+        <div class="section-block">
+          <div class="section-title">Practical Next Steps</div>
+          ${listHtml(recommendations, "No timing or amount adjustments suggested.")}
+        </div>
+
+        <div class="disclaimer-box">
+          ${escapeHtml(report.disclaimer || "Informational pharmacokinetic analysis only; not medical advice.")}
+        </div>
+      `;
+
+      latestMarkdown = data.markdown || "";
+      markdownPreview.textContent = latestMarkdown || "No markdown content returned.";
+      setExportButtonsEnabled(Boolean(latestMarkdown));
+    }
+
+    copyMdBtn.addEventListener("click", async () => {
+      if (!latestMarkdown) return;
+      try {
+        await navigator.clipboard.writeText(latestMarkdown);
+        setStatus("Report Markdown copied to clipboard.", "success");
+      } catch {
+        setStatus("Could not copy automatically. You can copy from the Markdown section below.", "error");
+      }
+    });
+
+    downloadMdBtn.addEventListener("click", () => {
+      if (!latestMarkdown) return;
+      const blob = new Blob([latestMarkdown], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `biotrace-report-${latestUsername}-${dateStamp}.md`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setStatus("Downloaded your Markdown report.", "success");
+    });
+
+    printBtn.addEventListener("click", () => {
+      window.print();
+    });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const username = document.getElementById("username").value.trim();
+      const password = document.getElementById("password").value;
+      const preset = document.getElementById("windowPreset").value;
+
+      if (!username || !password) return;
+      latestUsername = username;
+
+      generateBtn.disabled = true;
+      setExportButtonsEnabled(false);
+      setStatus("Reviewing your history and building your report...");
+
+      try {
+        const startTime = getStartTime(preset);
+        const endTime = new Date().toISOString();
+
+        const res = await fetch(REPORT_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Password": password,
+          },
+          body: JSON.stringify({
+            username,
+            password,
+            startTime,
+            endTime,
+          }),
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || "Could not generate the report.");
+        }
+
+        localStorage.setItem(STORAGE_USER_KEY, username);
+        localStorage.setItem(STORAGE_PASS_KEY, password);
+
+        if (!data.hasHistory) {
+          renderEmptyHistory(data.message);
+          setStatus("No logged items found for that time range.", "info");
+          return;
+        }
+
+        renderReport(data);
+        setStatus(`Report ready for @${username}.`, "success");
+      } catch (err) {
+        setStatus(err.message, "error");
+      } finally {
+        generateBtn.disabled = false;
+      }
+    });
+
+    window.addEventListener("DOMContentLoaded", () => {
+      const savedUser = localStorage.getItem(STORAGE_USER_KEY);
+      const savedPass = localStorage.getItem(STORAGE_PASS_KEY);
+      if (savedUser) document.getElementById("username").value = savedUser;
+      if (savedPass) document.getElementById("password").value = savedPass;
+    });
+  </script>
+</body>
+</html>
