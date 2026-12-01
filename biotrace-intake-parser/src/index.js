@@ -7,7 +7,6 @@ export default {
       "Content-Type": "application/json",
     };
 
-    // Handle CORS preflight from index.html
     if (request.method === "OPTIONS") {
       return new Response(null, { headers: corsHeaders });
     }
@@ -39,7 +38,10 @@ export default {
         {
           text: `Extract every consumed substance/compound from the user's text and/or image.
 Rules:
-1. Convert all quantities strictly to milligrams (mg) (e.g., 1g = 1000mg; standard espresso shot = 63mg caffeine; 1 cup brewed coffee = 95mg caffeine; 250ml Red Bull = 80mg caffeine).
+1. Convert all quantities strictly to milligrams (mg) of the active compound:
+   - Caffeine: 1g = 1000mg; standard espresso shot = 63mg; 1 cup brewed coffee = 95mg; 250ml Red Bull = 80mg.
+   - Ethanol (for any alcoholic drink: beer, wine, spirits/shots, cocktails): report pure ethanol mass in mg using standard drink ~ 14g pure ethanol = 14000mg (e.g., 330ml 5% beer ≈ 13000mg, 150ml 12% wine ≈ 14200mg, 45ml 40% spirit shot ≈ 14200mg; scale proportionally if volume/ABV is specified). Standardize compound_name to "Ethanol".
+   - Other compounds (e.g., Ibuprofen, Melatonin): convert to mg.
 2. Resolve relative times ("2 hours ago", "this morning at 8am") using Reference Current Time: ${referenceTime}. Return valid ISO 8601 UTC timestamps.
 3. If no time is mentioned, default to Reference Current Time: ${referenceTime}.
 
@@ -56,7 +58,6 @@ User Input: ${text || "Analyze the attached image for consumed substances and do
         });
       }
 
-      // Structured output schema matching your Decay Formula Worker inputs
       const responseSchema = {
         type: "ARRAY",
         items: {
@@ -68,7 +69,7 @@ User Input: ${text || "Analyze the attached image for consumed substances and do
             },
             compound_name: {
               type: "STRING",
-              description: "Standardized compound name (e.g., Caffeine, Ibuprofen, Melatonin)",
+              description: "Standardized compound name (e.g., Caffeine, Ethanol, Ibuprofen, Melatonin)",
             },
             quantity_mg: {
               type: "NUMBER",

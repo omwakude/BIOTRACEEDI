@@ -1,5 +1,22 @@
-function calculateSimpleDecay(doseMg, elapsedHours, halfLifeHours = 5) {
-  if (elapsedHours <= 0) return 0;
+const DEFAULT_ETHANOL_RATE_MG_PER_HR = 8500; // ~8.5 g/hr typical adult zero-order clearance
+
+function isEthanolCompound(name) {
+  const key = (name || "").trim().toLowerCase();
+  return key === "ethanol" || key === "alcohol";
+}
+
+function calculateRemainingMg(doseMg, elapsedHours, compoundName, options = {}) {
+  if (elapsedHours <= 0 || doseMg <= 0) return 0;
+
+  if (isEthanolCompound(compoundName)) {
+    const rateMgPerHr =
+      Number(options.eliminationRateMgPerHour ?? options.rateMgPerHour) > 0
+        ? Number(options.eliminationRateMgPerHour ?? options.rateMgPerHour)
+        : DEFAULT_ETHANOL_RATE_MG_PER_HR;
+    return Math.max(0, doseMg - rateMgPerHr * elapsedHours);
+  }
+
+  const halfLifeHours = Number(options.halfLifeHours) > 0 ? Number(options.halfLifeHours) : 5;
   return doseMg * Math.pow(0.5, elapsedHours / halfLifeHours);
 }
 
@@ -21,10 +38,13 @@ export default {
         const body = await request.json();
 
         // MODE 1: Overlapping Events Array (Superposition)
-        // Expects: { events: [{ consumption_time, compound_name, quantity_mg }], currentTime?: ISOString, halfLifeHours?: number }
         if (Array.isArray(body.events)) {
           const referenceTime = body.currentTime ? new Date(body.currentTime) : new Date();
           const defaultHalfLife = Number(body.halfLifeHours) > 0 ? Number(body.halfLifeHours) : 5;
+          const defaultEthanolRate =
+            Number(body.eliminationRateMgPerHour) > 0
+              ? Number(body.eliminationRateMgPerHour)
+              : DEFAULT_ETHANOL_RATE_MG_PER_HR;
 
           if (isNaN(referenceTime.getTime())) {
             return new Response(
@@ -37,28 +57,51 @@ export default {
           let totalRemainingMg = 0;
 
           const breakdown = body.events.map((event) => {
+            const compoundName = event.compound_name || "Caffeine";
+            const ethanol = isEthanolCompound(compoundName);
             const doseMg = Number(event.quantity_mg ?? event.doseMg ?? 0);
             const halfLifeHours = Number(event.half_life_hours ?? event.halfLifeHours ?? defaultHalfLife);
+            const eliminationRateMgPerHour = Number(
+              event.elimination_rate_mg_per_hour ??
+                event.eliminationRateMgPerHour ??
+                defaultEthanolRate
+            );
             const consumedDate = new Date(event.consumption_time);
 
-            if (isNaN(doseMg) || doseMg < 0 || isNaN(consumedDate.getTime()) || halfLifeHours <= 0) {
+            if (
+              isNaN(doseMg) ||
+              doseMg < 0 ||
+              isNaN(consumedDate.getTime()) ||
+              (!ethanol && halfLifeHours <= 0) ||
+              (ethanol && eliminationRateMgPerHour <= 0)
+            ) {
               throw new Error(`Invalid event entry: ${JSON.stringify(event)}`);
             }
 
-            // Future events (elapsedHours <= 0) contribute 0 active mg right now
-            const elapsedHours = (referenceTime.getTime() - consumedDate.getTime()) / (1000 * 60 * 60);
-            const rawRemaining = calculateSimpleDecay(doseMg, elapsedHours, halfLifeHours);
+            const elapsedHours =
+              (referenceTime.getTime() - consumedDate.getTime()) / (1000 * 60 * 60);
+            const rawRemaining = calculateRemainingMg(doseMg, elapsedHours, compoundName, {
+              halfLifeHours,
+              eliminationRateMgPerHour,
+            });
 
             if (elapsedHours > 0) {
               totalIntakeMg += doseMg;
               totalRemainingMg += rawRemaining;
             }
 
+            const estimatedHoursToClear = ethanol
+              ? Number(Math.max(0, rawRemaining / eliminationRateMgPerHour).toFixed(2))
+              : null;
+
             return {
-              compound_name: event.compound_name || "Caffeine",
+              compound_name: compoundName,
+              kineticsModel: ethanol ? "zero-order-linear" : "first-order-exponential",
               consumption_time: consumedDate.toISOString(),
               elapsedHours: Number(Math.max(0, elapsedHours).toFixed(4)),
-              halfLifeHours,
+              halfLifeHours: ethanol ? null : halfLifeHours,
+              eliminationRateMgPerHour: ethanol ? eliminationRateMgPerHour : null,
+              estimatedHoursToClear,
               doseMg: Number(doseMg.toFixed(2)),
               remainingMg: Number(rawRemaining.toFixed(2)),
               metabolizedMg: Number(Math.max(0, doseMg - rawRemaining).toFixed(2)),
@@ -75,7 +118,7 @@ export default {
             JSON.stringify(
               {
                 success: true,
-                model: "first-order-superposition-decay",
+                model: "mixed-first-and-zero-order-superposition",
                 evaluatedAt: referenceTime.toISOString(),
                 eventCount: breakdown.length,
                 total: {
@@ -94,12 +137,24 @@ export default {
           );
         }
 
-        // MODE 2: Legacy Single-Dose Fallback
+        // MODE 2: Single-Dose Fallback
+        const compoundName = body.compound_name || body.compound || "caffeine";
         const doseMg = Number(body.doseMg);
         const elapsedHours = Number(body.elapsedHours);
         const halfLifeHours = body.halfLifeHours !== undefined ? Number(body.halfLifeHours) : 5;
+        const eliminationRateMgPerHour =
+          body.eliminationRateMgPerHour !== undefined
+            ? Number(body.eliminationRateMgPerHour)
+            : DEFAULT_ETHANOL_RATE_MG_PER_HR;
+        const ethanol = isEthanolCompound(compoundName);
 
-        if (isNaN(doseMg) || isNaN(elapsedHours) || isNaN(halfLifeHours) || doseMg < 0 || halfLifeHours <= 0) {
+        if (
+          isNaN(doseMg) ||
+          isNaN(elapsedHours) ||
+          doseMg < 0 ||
+          (!ethanol && (isNaN(halfLifeHours) || halfLifeHours <= 0)) ||
+          (ethanol && (isNaN(eliminationRateMgPerHour) || eliminationRateMgPerHour <= 0))
+        ) {
           return new Response(
             JSON.stringify({
               success: false,
@@ -109,18 +164,30 @@ export default {
           );
         }
 
-        const rawRemaining = calculateSimpleDecay(doseMg, elapsedHours, halfLifeHours);
+        const rawRemaining = calculateRemainingMg(doseMg, elapsedHours, compoundName, {
+          halfLifeHours,
+          eliminationRateMgPerHour,
+        });
+
         return new Response(
           JSON.stringify(
             {
               success: true,
-              compound: "caffeine",
-              model: "first-order-simple-decay",
-              input: { doseMg, elapsedHours, halfLifeHours },
+              compound: compoundName,
+              model: ethanol ? "zero-order-linear-ethanol" : "first-order-simple-decay",
+              input: {
+                doseMg,
+                elapsedHours,
+                halfLifeHours: ethanol ? null : halfLifeHours,
+                eliminationRateMgPerHour: ethanol ? eliminationRateMgPerHour : null,
+              },
               result: {
                 remainingMg: Number(rawRemaining.toFixed(2)),
                 metabolizedMg: Number(Math.max(0, doseMg - rawRemaining).toFixed(2)),
                 percentageRemaining: doseMg > 0 ? Number(((rawRemaining / doseMg) * 100).toFixed(2)) : 0,
+                hoursToClear: ethanol
+                  ? Number(Math.max(0, rawRemaining / eliminationRateMgPerHour).toFixed(2))
+                  : null,
                 unit: "mg",
               },
               timestamp: new Date().toISOString(),

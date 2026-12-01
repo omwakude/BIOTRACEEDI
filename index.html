@@ -43,7 +43,6 @@
       gap: 1.25rem;
     }
 
-    /* SIGN-IN SCREEN */
     .auth-wrapper {
       min-height: 85vh;
       display: flex;
@@ -81,7 +80,6 @@
     h1 { font-size: 1.55rem; font-weight: 800; letter-spacing: -0.02em; }
     .subtitle { color: var(--muted); font-size: 0.88rem; line-height: 1.45; }
 
-    /* TOP BAR */
     .topbar {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -112,7 +110,6 @@
 
     .topbar-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 
-    /* PAGE SWITCHER BAR */
     .page-nav {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -166,7 +163,6 @@
       color: var(--accent);
     }
 
-    /* CARDS & FORMS */
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -297,7 +293,6 @@
       color: var(--success);
     }
 
-    /* SUMMARY CARDS */
     .hero-stats {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -329,7 +324,6 @@
     .stat-intake strong { color: var(--accent); }
     .stat-meta strong { color: var(--warning); }
 
-    /* DAILY HABIT & GUIDELINE PANEL */
     .benchmark-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -386,7 +380,6 @@
     .tag-warn { background: rgba(245, 158, 11, 0.15); color: var(--warning); }
     .tag-high { background: rgba(239, 68, 68, 0.15); color: var(--danger); }
 
-    /* RECENT LOGS LIST */
     .event-list { display: flex; flex-direction: column; gap: 0.65rem; }
 
     .event-item {
@@ -400,6 +393,10 @@
       align-items: center;
       flex-wrap: wrap;
       gap: 0.6rem;
+    }
+
+    .event-item.ethanol-item {
+      border-left-color: var(--warning);
     }
 
     .event-title { font-weight: 700; font-size: 0.98rem; }
@@ -430,14 +427,13 @@
 <body>
   <div class="app-shell">
 
-    <!-- ==================== 1. SIGN IN OR JOIN ==================== -->
     <div id="authView" class="auth-wrapper">
       <form id="authForm" class="auth-card">
         <span class="brand-badge">BioTrace X • Your Daily Log</span>
         <div>
           <h1>Welcome to BioTrace X</h1>
           <p class="subtitle">
-            Sign in with your username and password, or enter a new username to start tracking your daily drinks and energy.
+            Sign in with your username and password, or enter a new username to start tracking your daily drinks, caffeine, and alcohol.
           </p>
         </div>
 
@@ -456,10 +452,8 @@
       </form>
     </div>
 
-    <!-- ==================== 2. MAIN TRACKER VIEW ==================== -->
     <div id="appView" class="hidden" style="display: flex; flex-direction: column; gap: 1.25rem;">
       
-      <!-- Top Bar -->
       <div class="topbar">
         <div class="user-pill">
           <span class="dot"></span>
@@ -474,18 +468,15 @@
         </div>
       </div>
 
-      <!-- Other App Pages -->
       <nav class="page-nav" aria-label="BioTrace X pages">
         <span class="page-nav-label">Go To</span>
         <div class="page-nav-buttons">
           <a href="index.html" class="nav-link-btn active" aria-current="page">Home</a>
-          
           <a href="visualization.html" class="nav-link-btn">Charts & Simulator</a>
           <a href="report.html" class="nav-link-btn">Full Report</a>
         </div>
       </nav>
 
-      <!-- Right-Now Summary -->
       <div class="hero-stats">
         <div class="stat-card stat-active">
           <span>Active Right Now</span>
@@ -501,7 +492,6 @@
         </div>
       </div>
 
-      <!-- Daily Habit & Healthy Limit Check -->
       <div class="card">
         <div class="section-header" style="flex-wrap: wrap; gap: 0.75rem;">
           <div>
@@ -521,7 +511,6 @@
           </div>
         </div>
 
-        <!-- Custom Start/End Inputs -->
         <div id="customRangeRow" class="hidden" style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
           <div>
             <label for="customStart">Start Date & Time</label>
@@ -534,17 +523,16 @@
         </div>
 
         <div id="benchmarkContainer">
-          <div class="empty-state">Add a coffee, tea, or energy drink below to see how your daily habit compares to typical guidelines.</div>
+          <div class="empty-state">Add a coffee, tea, energy drink, or alcoholic drink below to see how your daily habit compares to typical guidelines.</div>
         </div>
       </div>
 
-      <!-- Quick Intake Logger -->
       <div class="card">
         <div>
           <label for="intakeText">What Did You Have? (Write It Out or Upload a Photo)</label>
           <textarea
             id="intakeText"
-            placeholder="e.g., Had a double espresso 2 hours ago and 1 can of Red Bull 20 minutes ago..."
+            placeholder="e.g., Had a double espresso 2 hours ago, or 1 beer 90 minutes ago..."
           ></textarea>
         </div>
 
@@ -560,7 +548,6 @@
         <div id="appStatus" class="status"></div>
       </div>
 
-      <!-- Recent Intake History -->
       <div class="card">
         <div class="section-header">
           <label style="margin: 0;">Recent Drinks & Items (<span id="eventCountLabel">0</span>)</label>
@@ -576,23 +563,19 @@
   </div>
 
   <script>
-    // ==================== SERVICE ENDPOINTS ====================
     const PARSER_URL   = "https://biotrace-intake-parser.startup1technologymanager.workers.dev";
     const DB_URL       = "https://biotrace-events-db.startup1technologymanager.workers.dev";
     const FORMULA_URL  = "https://caffeine-math-formula.startup1technologymanager.workers.dev";
     const ANALYZER_URL = "https://biotrace-pattern-analyzer.startup1technologymanager.workers.dev";
 
-    // ==================== SAVED SESSION KEYS ====================
     const STORAGE_USER_KEY = "biotrace_current_username";
     const STORAGE_PASS_KEY = "biotrace_current_password";
 
-    // ==================== SESSION STATE ====================
     let sessionUser = null;
     let sessionPass = null;
     let base64Data = null;
     let mimeType = null;
 
-    // ==================== DOM ELEMENTS ====================
     const authView = document.getElementById("authView");
     const appView = document.getElementById("appView");
     const authForm = document.getElementById("authForm");
@@ -623,7 +606,6 @@
       el.style.display = "none";
     }
 
-    // ==================== PHOTO UPLOAD HANDLER ====================
     imageInput.addEventListener("change", (e) => {
       const file = e.target.files[0];
       if (!file) {
@@ -642,7 +624,6 @@
       reader.readAsDataURL(file);
     });
 
-    // ==================== TIME WINDOW HELPERS ====================
     function getSelectedTimeWindow() {
       const mode = document.getElementById("timeframeSelect").value;
       const now = new Date();
@@ -684,21 +665,17 @@
       return { startTime: null, endTime, label: "All Time" };
     }
 
-    function renderBenchmarkResults(data) {
-      if (!data.hasData) {
-        benchmarkContainer.innerHTML = `<div class="empty-state">${data.message || "No drinks found in this date range."}</div>`;
-        return;
-      }
-
+    function renderCaffeineBlock(data) {
+      if (!data.hasData) return "";
       const { userMetrics, industryComparison, assessment } = data;
       const ceilingDelta = industryComparison.differenceFromCeilingMg;
       const optimalDelta = industryComparison.differenceFromOptimalMg;
-
       const ceilingSign = ceilingDelta > 0 ? `+${ceilingDelta}` : `${ceilingDelta}`;
       const optimalSign = optimalDelta > 0 ? `+${optimalDelta}` : `${optimalDelta}`;
 
-      benchmarkContainer.innerHTML = `
-        <div style="display: flex; flex-direction: column; gap: 0.85rem;">
+      return `
+        <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+          <div style="font-size: 0.78rem; font-weight: 800; color: var(--accent); text-transform: uppercase;">Caffeine</div>
           <div class="benchmark-grid">
             <div class="bench-metric">
               <span>Your Daily Average</span>
@@ -707,7 +684,6 @@
                 Average active at once: ${userMetrics.avgActiveBodyLoadMg} mg
               </div>
             </div>
-
             <div class="bench-metric">
               <span>Compared to 400 mg Limit</span>
               <strong style="color: ${ceilingDelta > 0 ? "var(--danger)" : "var(--success)"};">
@@ -717,7 +693,6 @@
                 Standard adult daily max: 400 mg/day
               </div>
             </div>
-
             <div class="bench-metric">
               <span>Compared to 200 mg Sweet Spot</span>
               <strong style="color: ${optimalDelta > 0 ? "var(--warning)" : "var(--success)"};">
@@ -728,7 +703,6 @@
               </div>
             </div>
           </div>
-
           <div class="assessment-box severity-${assessment.severity}">
             <div class="section-header">
               <strong style="font-size: 0.95rem;">${assessment.status}</strong>
@@ -743,6 +717,68 @@
           </div>
         </div>
       `;
+    }
+
+    function renderEthanolBlock(eth) {
+      if (!eth || !eth.hasData) return "";
+      const { userMetrics, industryComparison, assessment } = eth;
+      const ceilingDelta = industryComparison.differenceFromCeilingMg;
+      const ceilingSign = ceilingDelta > 0 ? `+${ceilingDelta}` : `${ceilingDelta}`;
+
+      return `
+        <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+          <div style="font-size: 0.78rem; font-weight: 800; color: var(--warning); text-transform: uppercase;">Ethanol (Alcohol)</div>
+          <div class="benchmark-grid">
+            <div class="bench-metric">
+              <span>Daily Average (Pure Ethanol)</span>
+              <strong style="color: var(--warning);">${userMetrics.avgDailyIntakeMg} mg/day</strong>
+              <div style="font-size: 0.74rem; color: var(--muted); margin-top: 0.2rem;">
+                ~${userMetrics.avgDailyStandardDrinks} standard drinks/day (14,000 mg ≈ 1 drink)
+              </div>
+            </div>
+            <div class="bench-metric">
+              <span>Active Load & Clearance</span>
+              <strong style="color: var(--text);">${userMetrics.avgActiveBodyLoadMg} mg avg</strong>
+              <div style="font-size: 0.74rem; color: var(--muted); margin-top: 0.2rem;">
+                Linear clearance ~8,500 mg/hr
+              </div>
+            </div>
+            <div class="bench-metric">
+              <span>Vs. 28,000 mg Daily Ref</span>
+              <strong style="color: ${ceilingDelta > 0 ? "var(--danger)" : "var(--success)"};">
+                ${ceilingSign} mg (${industryComparison.ceilingUtilizationPercent}%)
+              </strong>
+              <div style="font-size: 0.74rem; color: var(--muted); margin-top: 0.2rem;">
+                Total logged: ${userMetrics.totalStandardDrinks} std drinks
+              </div>
+            </div>
+          </div>
+          <div class="assessment-box severity-${assessment.severity}">
+            <div class="section-header">
+              <strong style="font-size: 0.95rem;">${assessment.status}</strong>
+              <span class="tag tag-${assessment.severity}">${userMetrics.activeDaysCount} Day(s) Tracked</span>
+            </div>
+            <div style="font-size: 0.84rem; color: var(--muted); line-height: 1.45;">
+              <strong style="color: var(--text);">How This Typically Feels:</strong> ${assessment.documentedEffect}
+            </div>
+            <div style="font-size: 0.84rem; color: var(--text); line-height: 1.45; background: rgba(255,255,255,0.03); padding: 0.65rem 0.8rem; border-radius: 6px;">
+              <strong>Quick Tip:</strong> ${assessment.actionableSuggestion}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderBenchmarkResults(data) {
+      const cafHtml = renderCaffeineBlock(data);
+      const ethHtml = renderEthanolBlock(data.ethanolAnalysis);
+
+      if (!cafHtml && !ethHtml) {
+        benchmarkContainer.innerHTML = `<div class="empty-state">${data.message || "No drinks found in this date range."}</div>`;
+        return;
+      }
+
+      benchmarkContainer.innerHTML = `<div style="display: flex; flex-direction: column; gap: 1.15rem;">${cafHtml}${ethHtml}</div>`;
     }
 
     async function runTimeframeAnalysis() {
@@ -769,7 +805,6 @@
       renderBenchmarkResults(data);
     }
 
-    // ==================== LEVEL CALCULATOR & SUMMARY ====================
     async function calculateAndRenderEvents(events) {
       document.getElementById("eventCountLabel").textContent = events.length;
 
@@ -779,7 +814,7 @@
         document.getElementById("statMetabolized").textContent = "0 mg";
         document.getElementById("lastEvaluatedLabel").textContent = "";
         eventsContainer.innerHTML = `<div class="empty-state">No drinks logged yet. Add your first one above to get started!</div>`;
-        benchmarkContainer.innerHTML = `<div class="empty-state">Add a coffee, tea, or energy drink below to see how your daily habit compares to typical guidelines.</div>`;
+        benchmarkContainer.innerHTML = `<div class="empty-state">Add a coffee, tea, energy drink, or alcoholic drink below to see how your daily habit compares to typical guidelines.</div>`;
         return;
       }
 
@@ -805,13 +840,15 @@
 
       eventsContainer.innerHTML = "";
       [...formulaData.events].reverse().forEach((ev) => {
+        const isEth = (ev.compound_name || "").toLowerCase() === "ethanol" || (ev.compound_name || "").toLowerCase() === "alcohol";
+        const clearHint = isEth && ev.estimatedHoursToClear > 0 ? ` • ~${ev.estimatedHoursToClear}h to clear` : "";
         const div = document.createElement("div");
-        div.className = "event-item";
+        div.className = `event-item${isEth ? " ethanol-item" : ""}`;
         div.innerHTML = `
           <div>
             <div class="event-title">${ev.compound_name} — ${ev.doseMg} mg</div>
             <div class="event-meta">
-              ${new Date(ev.consumption_time).toLocaleString()} • ${ev.elapsedHours.toFixed(2)} hrs ago • Worn off: ${ev.metabolizedMg} mg
+              ${new Date(ev.consumption_time).toLocaleString()} • ${ev.elapsedHours.toFixed(2)} hrs ago • Cleared: ${ev.metabolizedMg} mg${clearHint}
             </div>
           </div>
           <span class="pill-active">${ev.remainingMg} mg active</span>
@@ -820,7 +857,6 @@
       });
     }
 
-    // ==================== SIGN IN & ACCOUNT SYNC ====================
     async function loginAndSync(username, password, isAutoLogin = false) {
       authBtn.disabled = true;
       showStatus(
@@ -864,7 +900,6 @@
       }
     }
 
-    // ==================== BUTTON & INPUT ACTIONS ====================
     authForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       const username = authUsernameInput.value.trim();

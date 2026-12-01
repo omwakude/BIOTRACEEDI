@@ -1,3 +1,5 @@
+const STANDARD_DRINK_MG = 14000;
+
 async function hashPassword(password) {
   const data = new TextEncoder().encode(password);
   const hashBuffer = await crypto.subtle.digest("SHA-256", data);
@@ -18,6 +20,7 @@ async function verifyCredentials(db, username, password) {
 
 function buildPreStats(events) {
   let totalMg = 0;
+  let ethanolMg = 0;
   const byCompound = {};
   const byDay = {};
 
@@ -29,6 +32,10 @@ function buildPreStats(events) {
     totalMg += mg;
     byCompound[compound] = (byCompound[compound] || 0) + mg;
     byDay[day] = (byDay[day] || 0) + mg;
+
+    if (compound.toLowerCase() === "ethanol" || compound.toLowerCase() === "alcohol") {
+      ethanolMg += mg;
+    }
   }
 
   const activeDays = Object.keys(byDay).filter((d) => d !== "unknown-date").length;
@@ -37,6 +44,8 @@ function buildPreStats(events) {
   return {
     eventCount: events.length,
     totalMg: Number(totalMg.toFixed(2)),
+    ethanolMg: Number(ethanolMg.toFixed(2)),
+    estimatedEthanolStandardDrinks: Number((ethanolMg / STANDARD_DRINK_MG).toFixed(2)),
     activeDays,
     avgDailyMg,
     byCompound,
@@ -48,6 +57,7 @@ async function generateGeminiReport(apiKey, username, timelineWindow, preStats, 
   const prompt = `
 You are the AI Analytical Report Engine for BioTrace X, a pharmacokinetic and compound-exposure tracking platform.
 Analyze the user's consumption event history below and produce a clear, accurate, well-organized analytical report.
+Note: Caffeine and similar compounds follow first-order half-life decay, whereas Ethanol/Alcohol is stored in mg of pure ethanol (14,000 mg ≈ 14g standard drink) and clears at an approximately linear zero-order rate (~8,500 mg/hr in typical adults). Never confuse raw mg scale across compounds.
 
 User: ${username}
 Timeline Window: ${timelineWindow.startTime || "Beginning of History"} to ${timelineWindow.endTime}
@@ -58,7 +68,7 @@ ${JSON.stringify(events, null, 2)}
 Return ONLY valid JSON matching this exact schema (no markdown code fences around the outer JSON):
 {
   "reportTitle": "BioTrace X Pharmacokinetic & Consumption Report",
-  "executiveSummary": "2-4 sentence overview of overall intake, cadence, and exposure profile.",
+  "executiveSummary": "2-4 sentence overview of overall intake, cadence, and exposure profile across compounds (including caffeine and ethanol if present).",
   "keyMetrics": [
     { "label": "Total Logged Intake", "value": "e.g., 450 mg" },
     { "label": "Avg Daily Intake", "value": "e.g., 150 mg/day" },
@@ -120,6 +130,9 @@ function formatReportAsMarkdown(username, timelineWindow, preStats, aiReport) {
     "## 2. Key Metrics",
     ...(aiReport.keyMetrics || []).map((m) => `- **${m.label}:** ${m.value}`),
     `- **Computed Total Intake:** ${preStats.totalMg} mg across ${preStats.activeDays} active day(s)`,
+    ...(preStats.ethanolMg > 0
+      ? [`- **Ethanol Logged:** ${preStats.ethanolMg} mg (~${preStats.estimatedEthanolStandardDrinks} standard drinks)`]
+      : []),
     "",
     "## 3. Exposure & Pattern Findings",
     ...(aiReport.exposureAndPatternFindings || []).map((item) => `- ${item}`),

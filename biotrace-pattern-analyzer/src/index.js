@@ -1,10 +1,20 @@
+const STANDARD_DRINK_MG = 14000; // ~14g pure ethanol per standard drink
+const ETHANOL_CLEARANCE_MG_PER_HR = 8500;
+
 const INDUSTRY_BENCHMARKS = {
   caffeine: {
     compound: "Caffeine",
-    optimalDailyTargetMg: 200, // Standard ergogenic/focus sweet spot
-    safeDailyCeilingMg: 400,   // FDA / EFSA general adult daily limit
+    optimalDailyTargetMg: 200,
+    safeDailyCeilingMg: 400,
     halfLifeHours: 5.0,
     source: "FDA & EFSA Scientific Opinion on Caffeine Safety (400 mg/day adult ceiling)",
+  },
+  ethanol: {
+    compound: "Ethanol",
+    lowRiskDailyTargetMg: 14000, // ~1 standard drink/day equivalent
+    highIntakeCeilingMg: 28000, // ~2 standard drinks/day equivalent
+    clearanceRateMgPerHour: ETHANOL_CLEARANCE_MG_PER_HR,
+    source: "Standardized Pure Ethanol Reference (14,000 mg ≈ 14g standard drink; linear clearance)",
   },
 };
 
@@ -20,7 +30,6 @@ function analyzeCaffeineBenchmark(events, startTimeIso, endTimeIso, timezoneOffs
     };
   }
 
-  // 1. Group intake by local calendar day
   const dailyTotals = {};
   let totalIntakeMg = 0;
 
@@ -45,7 +54,6 @@ function analyzeCaffeineBenchmark(events, startTimeIso, endTimeIso, timezoneOffs
   const avgDailyIntakeMg = Number((totalIntakeMg / activeDaysCount).toFixed(2));
   const avgOverFullSpanMg = Number((totalIntakeMg / spanDays).toFixed(2));
 
-  // 2. Model time-weighted average active caffeine in body across the timeframe (30-min steps)
   const sorted = [...cafEvents].sort(
     (a, b) => new Date(a.consumption_time) - new Date(b.consumption_time)
   );
@@ -73,14 +81,12 @@ function analyzeCaffeineBenchmark(events, startTimeIso, endTimeIso, timezoneOffs
   const avgActiveBodyLoadMg =
     sampleCount > 0 ? Number((sumActiveSamples / sampleCount).toFixed(2)) : 0;
 
-  // 3. Industry-Recommended Comparison & Difference Score
   const { optimalDailyTargetMg, safeDailyCeilingMg, source } = INDUSTRY_BENCHMARKS.caffeine;
 
   const diffFromCeilingMg = Number((avgDailyIntakeMg - safeDailyCeilingMg).toFixed(2));
   const diffFromOptimalMg = Number((avgDailyIntakeMg - optimalDailyTargetMg).toFixed(2));
   const ceilingRatioPercent = Number(((avgDailyIntakeMg / safeDailyCeilingMg) * 100).toFixed(1));
 
-  // 4. Science-Based Suggestion Based on Difference Score
   let status = "";
   let severity = "";
   let documentedEffect = "";
@@ -128,6 +134,119 @@ function analyzeCaffeineBenchmark(events, startTimeIso, endTimeIso, timezoneOffs
       recommendedCeilingMg: safeDailyCeilingMg,
       differenceFromCeilingMg: diffFromCeilingMg,
       differenceFromOptimalMg: diffFromOptimalMg,
+      ceilingUtilizationPercent: ceilingRatioPercent,
+    },
+    assessment: {
+      status,
+      severity,
+      documentedEffect,
+      actionableSuggestion,
+    },
+  };
+}
+
+function analyzeEthanolBenchmark(events, startTimeIso, endTimeIso, timezoneOffsetMinutes = 0) {
+  const ethEvents = events.filter((ev) => {
+    const name = (ev.compound_name || "").trim().toLowerCase();
+    return name === "ethanol" || name === "alcohol";
+  });
+
+  if (ethEvents.length === 0) {
+    return {
+      hasData: false,
+      message: "No ethanol/alcohol consumption events found in the selected timeframe.",
+    };
+  }
+
+  const dailyTotals = {};
+  let totalIntakeMg = 0;
+
+  for (const ev of ethEvents) {
+    const dose = Number(ev.quantity_mg || 0);
+    totalIntakeMg += dose;
+
+    const localMs = new Date(ev.consumption_time).getTime() - timezoneOffsetMinutes * 60000;
+    const dayKey = new Date(localMs).toISOString().slice(0, 10);
+    dailyTotals[dayKey] = (dailyTotals[dayKey] || 0) + dose;
+  }
+
+  const activeDaysCount = Object.keys(dailyTotals).length;
+  const avgDailyIntakeMg = Number((totalIntakeMg / activeDaysCount).toFixed(2));
+  const avgDailyStandardDrinks = Number((avgDailyIntakeMg / STANDARD_DRINK_MG).toFixed(2));
+  const totalStandardDrinks = Number((totalIntakeMg / STANDARD_DRINK_MG).toFixed(2));
+
+  const sorted = [...ethEvents].sort(
+    (a, b) => new Date(a.consumption_time) - new Date(b.consumption_time)
+  );
+  const simStartMs = startTimeIso
+    ? new Date(startTimeIso).getTime()
+    : new Date(sorted[0].consumption_time).getTime();
+  const simEndMs = endTimeIso ? new Date(endTimeIso).getTime() : Date.now();
+
+  let sumActiveSamples = 0;
+  let sampleCount = 0;
+  const stepMs = 30 * 60 * 1000;
+
+  for (let t = simStartMs; t <= simEndMs; t += stepMs) {
+    let activeAtT = 0;
+    for (const ev of sorted) {
+      const elapsedHrs = (t - new Date(ev.consumption_time).getTime()) / 3600000;
+      if (elapsedHrs >= 0) {
+        activeAtT += Math.max(0, Number(ev.quantity_mg) - ETHANOL_CLEARANCE_MG_PER_HR * elapsedHrs);
+      }
+    }
+    sumActiveSamples += activeAtT;
+    sampleCount++;
+  }
+
+  const avgActiveBodyLoadMg =
+    sampleCount > 0 ? Number((sumActiveSamples / sampleCount).toFixed(2)) : 0;
+
+  const { lowRiskDailyTargetMg, highIntakeCeilingMg, source } = INDUSTRY_BENCHMARKS.ethanol;
+  const diffFromCeilingMg = Number((avgDailyIntakeMg - highIntakeCeilingMg).toFixed(2));
+  const ceilingRatioPercent = Number(((avgDailyIntakeMg / highIntakeCeilingMg) * 100).toFixed(1));
+
+  let status = "";
+  let severity = "";
+  let documentedEffect = "";
+  let actionableSuggestion = "";
+
+  if (avgDailyIntakeMg > highIntakeCeilingMg) {
+    status = "Elevated Daily Alcohol Load";
+    severity = "high";
+    documentedEffect =
+      "Sustained hepatic ADH workload, disrupted REM/deep sleep architecture, dehydration, and prolonged residual clearance times.";
+    actionableSuggestion = `Average daily intake is ${avgDailyStandardDrinks} standard-drink equivalents (${avgDailyIntakeMg} mg/day). Space drinks out, hydrate, allow full clearance before sleep/driving, and include alcohol-free days.`;
+  } else if (avgDailyIntakeMg > lowRiskDailyTargetMg) {
+    status = "Moderate Alcohol Exposure";
+    severity = "warn";
+    documentedEffect =
+      "Above a single standard-drink equivalent per active day; can still fragment late-cycle sleep and slow next-day recovery.";
+    actionableSuggestion = `At ${avgDailyStandardDrinks} standard-drink equivalents per active day, finishing earlier in the evening gives your body time to clear ethanol before bedtime.`;
+  } else {
+    status = "Low / Occasional Alcohol Load";
+    severity = "optimal";
+    documentedEffect =
+      "Relatively modest daily ethanol load on active days, clearing steadily at ~8,500 mg/hr.";
+    actionableSuggestion = `Keep spacing drinks with water and avoid stacking multiple drinks close together or right before sleep.`;
+  }
+
+  return {
+    hasData: true,
+    userMetrics: {
+      totalIntakeMg: Number(totalIntakeMg.toFixed(2)),
+      totalStandardDrinks,
+      activeDaysCount,
+      avgDailyIntakeMg,
+      avgDailyStandardDrinks,
+      avgActiveBodyLoadMg,
+      dailyBreakdown: dailyTotals,
+    },
+    industryComparison: {
+      benchmarkSource: source,
+      lowRiskDailyTargetMg,
+      highIntakeCeilingMg,
+      differenceFromCeilingMg: diffFromCeilingMg,
       ceilingUtilizationPercent: ceilingRatioPercent,
     },
     assessment: {
@@ -207,9 +326,16 @@ export default {
       query += ` ORDER BY consumption_time ASC`;
 
       const { results: events } = await env.DB.prepare(query).bind(...bindings).all();
+      const safeEvents = events || [];
 
-      const analysis = analyzeCaffeineBenchmark(
-        events || [],
+      const caffeineAnalysis = analyzeCaffeineBenchmark(
+        safeEvents,
+        startTime,
+        endTime,
+        timezoneOffsetMinutes
+      );
+      const ethanolAnalysis = analyzeEthanolBenchmark(
+        safeEvents,
         startTime,
         endTime,
         timezoneOffsetMinutes
@@ -220,7 +346,8 @@ export default {
           success: true,
           username,
           timelineWindow: { startTime, endTime },
-          ...analysis,
+          ...caffeineAnalysis,
+          ethanolAnalysis,
         }),
         { status: 200, headers: corsHeaders }
       );

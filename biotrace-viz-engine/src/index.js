@@ -1,8 +1,20 @@
 const COMPOUND_PARAMS = {
-  caffeine: { halfLifeHours: 5.0, activeThresholdMg: 1.0, varianceFactor: 0.25 },
-  ibuprofen: { halfLifeHours: 2.0, activeThresholdMg: 5.0, varianceFactor: 0.2 },
-  melatonin: { halfLifeHours: 0.9, activeThresholdMg: 0.1, varianceFactor: 0.3 },
-  default: { halfLifeHours: 5.0, activeThresholdMg: 1.0, varianceFactor: 0.25 },
+  caffeine: { kinetics: "first-order", halfLifeHours: 5.0, activeThresholdMg: 1.0, varianceFactor: 0.25 },
+  ibuprofen: { kinetics: "first-order", halfLifeHours: 2.0, activeThresholdMg: 5.0, varianceFactor: 0.2 },
+  melatonin: { kinetics: "first-order", halfLifeHours: 0.9, activeThresholdMg: 0.1, varianceFactor: 0.3 },
+  ethanol: {
+    kinetics: "zero-order",
+    eliminationRateMgPerHour: 8500,
+    activeThresholdMg: 100,
+    varianceFactor: 0.2,
+  },
+  alcohol: {
+    kinetics: "zero-order",
+    eliminationRateMgPerHour: 8500,
+    activeThresholdMg: 100,
+    varianceFactor: 0.2,
+  },
+  default: { kinetics: "first-order", halfLifeHours: 5.0, activeThresholdMg: 1.0, varianceFactor: 0.25 },
 };
 
 async function hashPassword(password) {
@@ -28,9 +40,18 @@ function getCompoundConfig(name) {
   return COMPOUND_PARAMS[key] || COMPOUND_PARAMS.default;
 }
 
-function decayAmount(doseMg, elapsedHours, halfLifeHours) {
-  if (elapsedHours < 0 || doseMg <= 0 || halfLifeHours <= 0) return 0;
-  return doseMg * Math.pow(0.5, elapsedHours / halfLifeHours);
+function simulateSingleEventRemaining(doseMg, elapsedHours, cfg, durationScaleMultiplier) {
+  if (elapsedHours < 0 || doseMg <= 0) return 0;
+
+  if (cfg.kinetics === "zero-order") {
+    // durationScaleMultiplier > 1 means ethanol stays longer -> slower mg/hr clearance rate
+    const effectiveRate = cfg.eliminationRateMgPerHour / durationScaleMultiplier;
+    return Math.max(0, doseMg - effectiveRate * elapsedHours);
+  }
+
+  const effectiveHalfLife = cfg.halfLifeHours * durationScaleMultiplier;
+  if (effectiveHalfLife <= 0) return 0;
+  return doseMg * Math.pow(0.5, elapsedHours / effectiveHalfLife);
 }
 
 function applyScenarioToEvents(events, scenario = {}) {
@@ -59,17 +80,27 @@ function applyScenarioToEvents(events, scenario = {}) {
       return;
     }
 
+    const evDoseMult =
+      ov && ov.doseMultiplier !== undefined && ov.doseMultiplier !== null
+        ? Number(ov.doseMultiplier)
+        : safeDoseMult;
+
     const baseDose =
       ov && ov.quantity_mg !== undefined && ov.quantity_mg !== null
         ? Number(ov.quantity_mg)
-        : Number(ev.quantity_mg || 0) * safeDoseMult;
+        : Number(ev.quantity_mg || 0) * evDoseMult;
+
+    const evShiftHrs =
+      ov && ov.shiftHours !== undefined && ov.shiftHours !== null
+        ? Number(ov.shiftHours)
+        : safeShiftHrs;
 
     const baseTimeMs =
       ov && ov.consumption_time
         ? new Date(ov.consumption_time).getTime()
         : new Date(ev.consumption_time).getTime();
 
-    const shiftedMs = baseTimeMs + safeShiftHrs * 3600000;
+    const shiftedMs = baseTimeMs + evShiftHrs * 3600000;
 
     modified.push({
       ...ev,
@@ -81,8 +112,8 @@ function applyScenarioToEvents(events, scenario = {}) {
   return modified;
 }
 
-function simulateCurveGrid(events, compoundNames, startMs, endMs, stepMs, halfLifeMultiplier = 1.0) {
-  const safeHlMult = Number(halfLifeMultiplier) > 0 ? Number(halfLifeMultiplier) : 1.0;
+function simulateCurveGrid(events, compoundNames, startMs, endMs, stepMs, durationScaleMultiplier = 1.0) {
+  const safeDurMult = Number(durationScaleMultiplier) > 0 ? Number(durationScaleMultiplier) : 1.0;
   const stepHours = stepMs / 3600000;
 
   const timestamps = [];
@@ -111,9 +142,8 @@ function simulateCurveGrid(events, compoundNames, startMs, endMs, stepMs, halfLi
 
     for (const name of compoundNames) {
       const cfg = getCompoundConfig(name);
-      const baseHl = cfg.halfLifeHours * safeHlMult;
-      const fastHl = baseHl * (1 - cfg.varianceFactor);
-      const slowHl = baseHl * (1 + cfg.varianceFactor);
+      const fastScale = safeDurMult * (1 - cfg.varianceFactor);
+      const slowScale = safeDurMult * (1 + cfg.varianceFactor);
 
       let compBase = 0;
       let compFast = 0;
@@ -125,9 +155,9 @@ function simulateCurveGrid(events, compoundNames, startMs, endMs, stepMs, halfLi
         const eventMs = new Date(ev.consumption_time).getTime();
         const elapsedHrs = (t - eventMs) / 3600000;
 
-        compBase += decayAmount(dose, elapsedHrs, baseHl);
-        compFast += decayAmount(dose, elapsedHrs, fastHl);
-        compSlow += decayAmount(dose, elapsedHrs, slowHl);
+        compBase += simulateSingleEventRemaining(dose, elapsedHrs, cfg, safeDurMult);
+        compFast += simulateSingleEventRemaining(dose, elapsedHrs, cfg, fastScale);
+        compSlow += simulateSingleEventRemaining(dose, elapsedHrs, cfg, slowScale);
       }
 
       seriesByCompound[name].push(Number(compBase.toFixed(2)));
