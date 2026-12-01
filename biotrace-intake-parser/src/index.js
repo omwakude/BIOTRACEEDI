@@ -39,9 +39,11 @@ export default {
           text: `Extract every consumed substance/compound from the user's text and/or image.
 Rules:
 1. Convert all quantities strictly to milligrams (mg) of the active compound:
-   - Caffeine: 1g = 1000mg; standard espresso shot = 63mg; 1 cup brewed coffee = 95mg; 250ml Red Bull = 80mg.
-   - Ethanol (for any alcoholic drink: beer, wine, spirits/shots, cocktails): report pure ethanol mass in mg using standard drink ~ 14g pure ethanol = 14000mg (e.g., 330ml 5% beer ≈ 13000mg, 150ml 12% wine ≈ 14200mg, 45ml 40% spirit shot ≈ 14200mg; scale proportionally if volume/ABV is specified). Standardize compound_name to "Ethanol".
-   - Other compounds (e.g., Ibuprofen, Melatonin): convert to mg.
+   - Caffeine: 1g = 1000mg; standard espresso shot = 63mg; 1 cup brewed coffee = 95mg; 250ml Red Bull = 80mg. Standardize compound_name to "Caffeine".
+   - Ethanol (for any alcoholic drink: beer, wine, spirits/shots, cocktails): report pure ethanol mass in mg using standard drink ~ 14g pure ethanol = 14000mg (scale proportionally if volume/ABV is specified). Standardize compound_name to "Ethanol".
+   - Acetaminophen / Paracetamol (e.g., paracetamol, acetaminophen, Tylenol, Dolo, Crocin): report active mg (e.g., 500mg or 650mg tablet). Standardize compound_name to "Acetaminophen".
+   - Ibuprofen (e.g., ibuprofen, Advil, Motrin, Brufen): report active mg (e.g., 200mg or 400mg tablet). Standardize compound_name to "Ibuprofen".
+   - Other compounds (e.g., Melatonin): convert to mg.
 2. Resolve relative times ("2 hours ago", "this morning at 8am") using Reference Current Time: ${referenceTime}. Return valid ISO 8601 UTC timestamps.
 3. If no time is mentioned, default to Reference Current Time: ${referenceTime}.
 
@@ -69,7 +71,7 @@ User Input: ${text || "Analyze the attached image for consumed substances and do
             },
             compound_name: {
               type: "STRING",
-              description: "Standardized compound name (e.g., Caffeine, Ethanol, Ibuprofen, Melatonin)",
+              description: "Standardized compound name (e.g., Caffeine, Ethanol, Acetaminophen, Ibuprofen, Melatonin)",
             },
             quantity_mg: {
               type: "NUMBER",

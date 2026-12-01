@@ -1,6 +1,8 @@
 const COMPOUND_PARAMS = {
   caffeine: { kinetics: "first-order", halfLifeHours: 5.0, activeThresholdMg: 1.0, varianceFactor: 0.25 },
   ibuprofen: { kinetics: "first-order", halfLifeHours: 2.0, activeThresholdMg: 5.0, varianceFactor: 0.2 },
+  acetaminophen: { kinetics: "first-order", halfLifeHours: 2.5, activeThresholdMg: 5.0, varianceFactor: 0.2 },
+  paracetamol: { kinetics: "first-order", halfLifeHours: 2.5, activeThresholdMg: 5.0, varianceFactor: 0.2 },
   melatonin: { kinetics: "first-order", halfLifeHours: 0.9, activeThresholdMg: 0.1, varianceFactor: 0.3 },
   ethanol: {
     kinetics: "zero-order",

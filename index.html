@@ -130,11 +130,7 @@
       letter-spacing: 0.05em;
     }
 
-    .page-nav-buttons {
-      display: flex;
-      gap: 0.45rem;
-      flex-wrap: wrap;
-    }
+    .page-nav-buttons { display: flex; gap: 0.45rem; flex-wrap: wrap; }
 
     .nav-link-btn {
       display: inline-flex;
@@ -295,12 +291,8 @@
 
     .hero-stats {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
       gap: 0.85rem;
-    }
-
-    @media (max-width: 600px) {
-      .hero-stats { grid-template-columns: 1fr; }
     }
 
     .stat-card {
@@ -319,7 +311,7 @@
       margin-bottom: 0.3rem;
     }
 
-    .stat-card strong { font-size: 1.5rem; font-weight: 800; }
+    .stat-card strong { font-size: 1.45rem; font-weight: 800; }
     .stat-active strong { color: var(--success); }
     .stat-intake strong { color: var(--accent); }
     .stat-meta strong { color: var(--warning); }
@@ -395,9 +387,8 @@
       gap: 0.6rem;
     }
 
-    .event-item.ethanol-item {
-      border-left-color: var(--warning);
-    }
+    .event-item.ethanol-item { border-left-color: var(--warning); }
+    .event-item.otc-item { border-left-color: var(--accent); }
 
     .event-title { font-weight: 700; font-size: 0.98rem; }
     .event-meta { font-size: 0.8rem; color: var(--muted); margin-top: 0.2rem; }
@@ -426,14 +417,13 @@
 </head>
 <body>
   <div class="app-shell">
-
     <div id="authView" class="auth-wrapper">
       <form id="authForm" class="auth-card">
         <span class="brand-badge">BioTrace X • Your Daily Log</span>
         <div>
           <h1>Welcome to BioTrace X</h1>
           <p class="subtitle">
-            Sign in with your username and password, or enter a new username to start tracking your daily drinks, caffeine, and alcohol.
+            Sign in with your username and password, or enter a new username to start tracking caffeine, alcohol, and OTC pain relievers.
           </p>
         </div>
 
@@ -453,7 +443,6 @@
     </div>
 
     <div id="appView" class="hidden" style="display: flex; flex-direction: column; gap: 1.25rem;">
-      
       <div class="topbar">
         <div class="user-pill">
           <span class="dot"></span>
@@ -477,7 +466,7 @@
         </div>
       </nav>
 
-      <div class="hero-stats">
+      <div id="heroStatsContainer" class="hero-stats">
         <div class="stat-card stat-active">
           <span>Active Right Now</span>
           <strong id="statActive">0 mg</strong>
@@ -523,7 +512,7 @@
         </div>
 
         <div id="benchmarkContainer">
-          <div class="empty-state">Add a coffee, tea, energy drink, or alcoholic drink below to see how your daily habit compares to typical guidelines.</div>
+          <div class="empty-state">Add coffee, alcohol, paracetamol/acetaminophen, or ibuprofen below to compare against reference guidelines.</div>
         </div>
       </div>
 
@@ -532,7 +521,7 @@
           <label for="intakeText">What Did You Have? (Write It Out or Upload a Photo)</label>
           <textarea
             id="intakeText"
-            placeholder="e.g., Had a double espresso 2 hours ago, or 1 beer 90 minutes ago..."
+            placeholder="e.g., Double espresso 2 hours ago, 1 beer 90 minutes ago, or 500mg paracetamol / 400mg ibuprofen 1 hour ago..."
           ></textarea>
         </div>
 
@@ -555,27 +544,30 @@
         </div>
 
         <div id="eventsContainer" class="event-list">
-          <div class="empty-state">No drinks logged yet. Add your first one above to get started!</div>
+          <div class="empty-state">No entries logged yet. Add your first item above to get started!</div>
         </div>
       </div>
-
     </div>
   </div>
 
   <script>
+    // ==================== SERVICE ENDPOINTS ====================
     const PARSER_URL   = "https://biotrace-intake-parser.startup1technologymanager.workers.dev";
     const DB_URL       = "https://biotrace-events-db.startup1technologymanager.workers.dev";
     const FORMULA_URL  = "https://caffeine-math-formula.startup1technologymanager.workers.dev";
     const ANALYZER_URL = "https://biotrace-pattern-analyzer.startup1technologymanager.workers.dev";
 
+    // ==================== SAVED SESSION KEYS ====================
     const STORAGE_USER_KEY = "biotrace_current_username";
     const STORAGE_PASS_KEY = "biotrace_current_password";
 
+    // ==================== SESSION STATE ====================
     let sessionUser = null;
     let sessionPass = null;
     let base64Data = null;
     let mimeType = null;
 
+    // ==================== DOM ELEMENTS ====================
     const authView = document.getElementById("authView");
     const appView = document.getElementById("appView");
     const authForm = document.getElementById("authForm");
@@ -593,6 +585,7 @@
 
     const imageInput = document.getElementById("imageInput");
     const previewImg = document.getElementById("previewImg");
+    const heroStatsContainer = document.getElementById("heroStatsContainer");
     const eventsContainer = document.getElementById("eventsContainer");
     const benchmarkContainer = document.getElementById("benchmarkContainer");
 
@@ -606,24 +599,48 @@
       el.style.display = "none";
     }
 
+    // Correct HTML escaping for content inserted into innerHTML.
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function getCompoundCategory(name) {
+      const key = (name || "").trim().toLowerCase();
+      if (key === "ethanol" || key === "alcohol") return "ethanol";
+      if (key === "acetaminophen" || key === "paracetamol" || key === "ibuprofen") return "otc";
+      return "caffeine";
+    }
+
+    // ==================== PHOTO UPLOAD HANDLER ====================
     imageInput.addEventListener("change", (e) => {
       const file = e.target.files[0];
+
       if (!file) {
         base64Data = null;
         mimeType = null;
         previewImg.style.display = "none";
+        previewImg.removeAttribute("src");
         return;
       }
+
       mimeType = file.type;
       const reader = new FileReader();
+
       reader.onload = () => {
         previewImg.src = reader.result;
         previewImg.style.display = "block";
         base64Data = reader.result.split(",")[1];
       };
+
       reader.readAsDataURL(file);
     });
 
+    // ==================== TIME WINDOW HELPERS ====================
     function getSelectedTimeWindow() {
       const mode = document.getElementById("timeframeSelect").value;
       const now = new Date();
@@ -636,6 +653,7 @@
           label: "Last 24 Hours",
         };
       }
+
       if (mode === "7d") {
         return {
           startTime: new Date(now.getTime() - 7 * 24 * 3600 * 1000).toISOString(),
@@ -643,6 +661,7 @@
           label: "Last 7 Days",
         };
       }
+
       if (mode === "30d") {
         return {
           startTime: new Date(now.getTime() - 30 * 24 * 3600 * 1000).toISOString(),
@@ -650,23 +669,40 @@
           label: "Last 30 Days",
         };
       }
+
       if (mode === "custom") {
         const startVal = document.getElementById("customStart").value;
         const endVal = document.getElementById("customEnd").value;
+
         if (!startVal || !endVal) {
           throw new Error("Please select both a start and end date/time.");
         }
+
+        const startDate = new Date(startVal);
+        const endDate = new Date(endVal);
+
+        if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+          throw new Error("Please enter valid start and end dates.");
+        }
+
+        if (startDate > endDate) {
+          throw new Error("Start date must be before the end date.");
+        }
+
         return {
-          startTime: new Date(startVal).toISOString(),
-          endTime: new Date(endVal).toISOString(),
-          label: `${new Date(startVal).toLocaleString()} to ${new Date(endVal).toLocaleString()}`,
+          startTime: startDate.toISOString(),
+          endTime: endDate.toISOString(),
+          label: `${startDate.toLocaleString()} to ${endDate.toLocaleString()}`,
         };
       }
+
       return { startTime: null, endTime, label: "All Time" };
     }
 
+    // ==================== CAFFEINE BENCHMARK RENDERER ====================
     function renderCaffeineBlock(data) {
-      if (!data.hasData) return "";
+      if (!data || !data.hasData) return "";
+
       const { userMetrics, industryComparison, assessment } = data;
       const ceilingDelta = industryComparison.differenceFromCeilingMg;
       const optimalDelta = industryComparison.differenceFromOptimalMg;
@@ -675,52 +711,58 @@
 
       return `
         <div style="display: flex; flex-direction: column; gap: 0.75rem;">
-          <div style="font-size: 0.78rem; font-weight: 800; color: var(--accent); text-transform: uppercase;">Caffeine</div>
+          <div style="font-size: 0.78rem; font-weight: 800; color: var(--success); text-transform: uppercase;">Caffeine</div>
+
           <div class="benchmark-grid">
             <div class="bench-metric">
               <span>Your Daily Average</span>
-              <strong style="color: var(--accent);">${userMetrics.avgDailyIntakeMg} mg/day</strong>
+              <strong style="color: var(--accent);">${escapeHtml(userMetrics.avgDailyIntakeMg)} mg/day</strong>
               <div style="font-size: 0.74rem; color: var(--muted); margin-top: 0.2rem;">
-                Average active at once: ${userMetrics.avgActiveBodyLoadMg} mg
+                Average active at once: ${escapeHtml(userMetrics.avgActiveBodyLoadMg)} mg
               </div>
             </div>
+
             <div class="bench-metric">
               <span>Compared to 400 mg Limit</span>
               <strong style="color: ${ceilingDelta > 0 ? "var(--danger)" : "var(--success)"};">
-                ${ceilingSign} mg (${industryComparison.ceilingUtilizationPercent}% of limit)
+                ${escapeHtml(ceilingSign)} mg (${escapeHtml(industryComparison.ceilingUtilizationPercent)}% of limit)
               </strong>
               <div style="font-size: 0.74rem; color: var(--muted); margin-top: 0.2rem;">
                 Standard adult daily max: 400 mg/day
               </div>
             </div>
+
             <div class="bench-metric">
-              <span>Compared to 200 mg Sweet Spot</span>
+              <span>Compared to 200 mg Reference</span>
               <strong style="color: ${optimalDelta > 0 ? "var(--warning)" : "var(--success)"};">
-                ${optimalSign} mg
+                ${escapeHtml(optimalSign)} mg
               </strong>
               <div style="font-size: 0.74rem; color: var(--muted); margin-top: 0.2rem;">
-                Balanced daily target: ~200 mg/day
+                Reference target: ~200 mg/day
               </div>
             </div>
           </div>
-          <div class="assessment-box severity-${assessment.severity}">
+
+          <div class="assessment-box severity-${escapeHtml(assessment.severity)}">
             <div class="section-header">
-              <strong style="font-size: 0.95rem;">${assessment.status}</strong>
-              <span class="tag tag-${assessment.severity}">${userMetrics.activeDaysCount} Day(s) Tracked</span>
+              <strong style="font-size: 0.95rem;">${escapeHtml(assessment.status)}</strong>
+              <span class="tag tag-${escapeHtml(assessment.severity)}">${escapeHtml(userMetrics.activeDaysCount)} Day(s) Tracked</span>
             </div>
             <div style="font-size: 0.84rem; color: var(--muted); line-height: 1.45;">
-              <strong style="color: var(--text);">How This Typically Feels:</strong> ${assessment.documentedEffect}
+              <strong style="color: var(--text);">Reference Context:</strong> ${escapeHtml(assessment.documentedEffect)}
             </div>
             <div style="font-size: 0.84rem; color: var(--text); line-height: 1.45; background: rgba(255,255,255,0.03); padding: 0.65rem 0.8rem; border-radius: 6px;">
-              <strong>Quick Tip:</strong> ${assessment.actionableSuggestion}
+              <strong>Quick Tip:</strong> ${escapeHtml(assessment.actionableSuggestion)}
             </div>
           </div>
         </div>
       `;
     }
 
+    // ==================== ETHANOL BENCHMARK RENDERER ====================
     function renderEthanolBlock(eth) {
       if (!eth || !eth.hasData) return "";
+
       const { userMetrics, industryComparison, assessment } = eth;
       const ceilingDelta = industryComparison.differenceFromCeilingMg;
       const ceilingSign = ceilingDelta > 0 ? `+${ceilingDelta}` : `${ceilingDelta}`;
@@ -728,61 +770,138 @@
       return `
         <div style="display: flex; flex-direction: column; gap: 0.75rem;">
           <div style="font-size: 0.78rem; font-weight: 800; color: var(--warning); text-transform: uppercase;">Ethanol (Alcohol)</div>
+
           <div class="benchmark-grid">
             <div class="bench-metric">
               <span>Daily Average (Pure Ethanol)</span>
-              <strong style="color: var(--warning);">${userMetrics.avgDailyIntakeMg} mg/day</strong>
+              <strong style="color: var(--warning);">${escapeHtml(userMetrics.avgDailyIntakeMg)} mg/day</strong>
               <div style="font-size: 0.74rem; color: var(--muted); margin-top: 0.2rem;">
-                ~${userMetrics.avgDailyStandardDrinks} standard drinks/day (14,000 mg ≈ 1 drink)
+                ~${escapeHtml(userMetrics.avgDailyStandardDrinks)} standard drinks/day (14,000 mg ≈ 1 drink)
               </div>
             </div>
+
             <div class="bench-metric">
               <span>Active Load & Clearance</span>
-              <strong style="color: var(--text);">${userMetrics.avgActiveBodyLoadMg} mg avg</strong>
+              <strong style="color: var(--text);">${escapeHtml(userMetrics.avgActiveBodyLoadMg)} mg avg</strong>
               <div style="font-size: 0.74rem; color: var(--muted); margin-top: 0.2rem;">
                 Linear clearance ~8,500 mg/hr
               </div>
             </div>
+
             <div class="bench-metric">
-              <span>Vs. 28,000 mg Daily Ref</span>
+              <span>Vs. 28,000 mg Daily Reference</span>
               <strong style="color: ${ceilingDelta > 0 ? "var(--danger)" : "var(--success)"};">
-                ${ceilingSign} mg (${industryComparison.ceilingUtilizationPercent}%)
+                ${escapeHtml(ceilingSign)} mg (${escapeHtml(industryComparison.ceilingUtilizationPercent)}%)
               </strong>
               <div style="font-size: 0.74rem; color: var(--muted); margin-top: 0.2rem;">
-                Total logged: ${userMetrics.totalStandardDrinks} std drinks
+                Total logged: ${escapeHtml(userMetrics.totalStandardDrinks)} standard drinks
               </div>
             </div>
           </div>
-          <div class="assessment-box severity-${assessment.severity}">
+
+          <div class="assessment-box severity-${escapeHtml(assessment.severity)}">
             <div class="section-header">
-              <strong style="font-size: 0.95rem;">${assessment.status}</strong>
-              <span class="tag tag-${assessment.severity}">${userMetrics.activeDaysCount} Day(s) Tracked</span>
+              <strong style="font-size: 0.95rem;">${escapeHtml(assessment.status)}</strong>
+              <span class="tag tag-${escapeHtml(assessment.severity)}">${escapeHtml(userMetrics.activeDaysCount)} Day(s) Tracked</span>
             </div>
             <div style="font-size: 0.84rem; color: var(--muted); line-height: 1.45;">
-              <strong style="color: var(--text);">How This Typically Feels:</strong> ${assessment.documentedEffect}
+              <strong style="color: var(--text);">Reference Context:</strong> ${escapeHtml(assessment.documentedEffect)}
             </div>
             <div style="font-size: 0.84rem; color: var(--text); line-height: 1.45; background: rgba(255,255,255,0.03); padding: 0.65rem 0.8rem; border-radius: 6px;">
-              <strong>Quick Tip:</strong> ${assessment.actionableSuggestion}
+              <strong>Quick Tip:</strong> ${escapeHtml(assessment.actionableSuggestion)}
             </div>
           </div>
         </div>
       `;
     }
 
+    // ==================== OTC ANALGESIC BENCHMARK RENDERER ====================
+    function renderOtcBlock(labelTitle, otc) {
+      if (!otc || !otc.hasData) return "";
+
+      const { userMetrics, industryComparison, assessment } = otc;
+      const diff = industryComparison.differenceFromCeilingMg;
+      const diffSign = diff > 0 ? `+${diff}` : `${diff}`;
+
+      return `
+        <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+          <div style="font-size: 0.78rem; font-weight: 800; color: var(--accent); text-transform: uppercase;">
+            ${escapeHtml(labelTitle)}
+          </div>
+
+          <div class="benchmark-grid">
+            <div class="bench-metric">
+              <span>Daily Average</span>
+              <strong style="color: var(--accent);">${escapeHtml(userMetrics.avgDailyIntakeMg)} mg/day</strong>
+              <div style="font-size: 0.74rem; color: var(--muted); margin-top: 0.2rem;">
+                Average active at once: ${escapeHtml(userMetrics.avgActiveBodyLoadMg)} mg
+              </div>
+            </div>
+
+            <div class="bench-metric">
+              <span>Vs. ${escapeHtml(industryComparison.recommendedCeilingMg)} mg Daily Reference</span>
+              <strong style="color: ${diff > 0 ? "var(--danger)" : "var(--success)"};">
+                ${escapeHtml(diffSign)} mg (${escapeHtml(industryComparison.ceilingUtilizationPercent)}%)
+              </strong>
+              <div style="font-size: 0.74rem; color: var(--muted); margin-top: 0.2rem;">
+                Total logged: ${escapeHtml(userMetrics.totalIntakeMg)} mg
+              </div>
+            </div>
+
+            <div class="bench-metric">
+              <span>Active Days Tracked</span>
+              <strong style="color: var(--text);">${escapeHtml(userMetrics.activeDaysCount)} day(s)</strong>
+              <div style="font-size: 0.74rem; color: var(--muted); margin-top: 0.2rem;">
+                Full-span average: ${escapeHtml(userMetrics.avgOverFullSpanMg)} mg/day
+              </div>
+            </div>
+          </div>
+
+          <div class="assessment-box severity-${escapeHtml(assessment.severity)}">
+            <div class="section-header">
+              <strong style="font-size: 0.95rem;">${escapeHtml(assessment.status)}</strong>
+              <span class="tag tag-${escapeHtml(assessment.severity)}">${escapeHtml(userMetrics.activeDaysCount)} Day(s)</span>
+            </div>
+            <div style="font-size: 0.84rem; color: var(--muted); line-height: 1.45;">
+              <strong style="color: var(--text);">Reference Context:</strong> ${escapeHtml(assessment.documentedEffect)}
+            </div>
+            <div style="font-size: 0.84rem; color: var(--text); line-height: 1.45; background: rgba(255,255,255,0.03); padding: 0.65rem 0.8rem; border-radius: 6px;">
+              <strong>Note:</strong> ${escapeHtml(assessment.actionableSuggestion)}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ==================== COMBINED BENCHMARK RENDERER ====================
     function renderBenchmarkResults(data) {
       const cafHtml = renderCaffeineBlock(data);
       const ethHtml = renderEthanolBlock(data.ethanolAnalysis);
+      const apapHtml = renderOtcBlock("Acetaminophen (Paracetamol)", data.acetaminophenAnalysis);
+      const ibuHtml = renderOtcBlock("Ibuprofen", data.ibuprofenAnalysis);
 
-      if (!cafHtml && !ethHtml) {
-        benchmarkContainer.innerHTML = `<div class="empty-state">${data.message || "No drinks found in this date range."}</div>`;
+      const combinedHtml = [cafHtml, ethHtml, apapHtml, ibuHtml].filter(Boolean).join("");
+
+      if (!combinedHtml) {
+        benchmarkContainer.innerHTML = `
+          <div class="empty-state">
+            ${escapeHtml(data.message || "No items found in this date range.")}
+          </div>
+        `;
         return;
       }
 
-      benchmarkContainer.innerHTML = `<div style="display: flex; flex-direction: column; gap: 1.15rem;">${cafHtml}${ethHtml}</div>`;
+      benchmarkContainer.innerHTML = `
+        <div style="display: flex; flex-direction: column; gap: 1.15rem;">
+          ${combinedHtml}
+        </div>
+      `;
     }
 
+    // ==================== ANALYZER REQUEST ====================
     async function runTimeframeAnalysis() {
       if (!sessionUser) return;
+
       const { startTime, endTime, label } = getSelectedTimeWindow();
       document.getElementById("activeWindowText").textContent = `Showing: ${label}`;
 
@@ -798,6 +917,7 @@
       });
 
       const data = await res.json();
+
       if (!res.ok || !data.success) {
         throw new Error(data.error || "Unable to load your daily comparison right now.");
       }
@@ -805,20 +925,38 @@
       renderBenchmarkResults(data);
     }
 
+    // ==================== LEVEL CALCULATOR & SUMMARY ====================
     async function calculateAndRenderEvents(events) {
       document.getElementById("eventCountLabel").textContent = events.length;
 
       if (!events || events.length === 0) {
-        document.getElementById("statActive").textContent = "0 mg";
-        document.getElementById("statIntake").textContent = "0 mg";
-        document.getElementById("statMetabolized").textContent = "0 mg";
+        heroStatsContainer.innerHTML = `
+          <div class="stat-card stat-active">
+            <span>Active Right Now</span>
+            <strong>0 mg</strong>
+          </div>
+          <div class="stat-card stat-intake">
+            <span>Total Taken In</span>
+            <strong>0 mg</strong>
+          </div>
+          <div class="stat-card stat-meta">
+            <span>Worn Off So Far</span>
+            <strong>0 mg</strong>
+          </div>
+        `;
+
         document.getElementById("lastEvaluatedLabel").textContent = "";
-        eventsContainer.innerHTML = `<div class="empty-state">No drinks logged yet. Add your first one above to get started!</div>`;
-        benchmarkContainer.innerHTML = `<div class="empty-state">Add a coffee, tea, energy drink, or alcoholic drink below to see how your daily habit compares to typical guidelines.</div>`;
+        eventsContainer.innerHTML = `
+          <div class="empty-state">No entries logged yet. Add your first item above to get started!</div>
+        `;
+        benchmarkContainer.innerHTML = `
+          <div class="empty-state">Add coffee, alcohol, paracetamol/acetaminophen, or ibuprofen below to compare against reference guidelines.</div>
+        `;
         return;
       }
 
       const nowIso = new Date().toISOString();
+
       const [formulaRes] = await Promise.all([
         fetch(FORMULA_URL, {
           method: "POST",
@@ -829,36 +967,89 @@
       ]);
 
       const formulaData = await formulaRes.json();
+
       if (!formulaRes.ok || !formulaData.success) {
         throw new Error(formulaData.error || "Unable to refresh your current levels.");
       }
 
-      document.getElementById("statActive").textContent = `${formulaData.total.remainingMg} mg (${formulaData.total.percentageRemaining}% left)`;
-      document.getElementById("statIntake").textContent = `${formulaData.total.intakeMg} mg`;
-      document.getElementById("statMetabolized").textContent = `${formulaData.total.metabolizedMg} mg`;
-      document.getElementById("lastEvaluatedLabel").textContent = `Updated ${new Date().toLocaleTimeString()}`;
+      const compoundStats = Object.values(formulaData.byCompound || {});
+
+      if (compoundStats.length > 0) {
+        heroStatsContainer.innerHTML = compoundStats.map((c) => {
+          const cat = getCompoundCategory(c.compound);
+          const cardClass =
+            cat === "ethanol" ? "stat-meta" :
+            cat === "otc" ? "stat-intake" : "stat-active";
+
+          const extra = cat === "ethanol"
+            ? `~${escapeHtml(c.activeStandardDrinks ?? 0)} standard drinks • ~${escapeHtml(c.hoursToClear ?? 0)}h to clear`
+            : `${escapeHtml(c.percentageRemaining)}% left • Cleared: ${escapeHtml(c.metabolizedMg)} mg`;
+
+          return `
+            <div class="stat-card ${cardClass}">
+              <span>${escapeHtml(c.compound)} Active Now</span>
+              <strong>${escapeHtml(c.remainingMg)} mg</strong>
+              <div style="font-size: 0.74rem; color: var(--muted); margin-top: 0.25rem;">
+                Total: ${escapeHtml(c.intakeMg)} mg • ${extra}
+              </div>
+            </div>
+          `;
+        }).join("");
+      } else {
+        heroStatsContainer.innerHTML = `
+          <div class="stat-card stat-active">
+            <span>Active Right Now</span>
+            <strong>${escapeHtml(formulaData.total.remainingMg)} mg (${escapeHtml(formulaData.total.percentageRemaining)}% left)</strong>
+          </div>
+          <div class="stat-card stat-intake">
+            <span>Total Taken In</span>
+            <strong>${escapeHtml(formulaData.total.intakeMg)} mg</strong>
+          </div>
+          <div class="stat-card stat-meta">
+            <span>Worn Off So Far</span>
+            <strong>${escapeHtml(formulaData.total.metabolizedMg)} mg</strong>
+          </div>
+        `;
+      }
+
+      document.getElementById("lastEvaluatedLabel").textContent =
+        `Updated ${new Date().toLocaleTimeString()}`;
 
       eventsContainer.innerHTML = "";
-      [...formulaData.events].reverse().forEach((ev) => {
-        const isEth = (ev.compound_name || "").toLowerCase() === "ethanol" || (ev.compound_name || "").toLowerCase() === "alcohol";
-        const clearHint = isEth && ev.estimatedHoursToClear > 0 ? ` • ~${ev.estimatedHoursToClear}h to clear` : "";
+
+      [...(formulaData.events || [])].reverse().forEach((ev) => {
+        const cat = getCompoundCategory(ev.compound_name);
+        const itemClass =
+          cat === "ethanol" ? " ethanol-item" :
+          cat === "otc" ? " otc-item" : "";
+
+        const clearHint =
+          cat === "ethanol" && ev.estimatedHoursToClear > 0
+            ? ` • ~${escapeHtml(ev.estimatedHoursToClear)}h to clear`
+            : "";
+
         const div = document.createElement("div");
-        div.className = `event-item${isEth ? " ethanol-item" : ""}`;
+        div.className = `event-item${itemClass}`;
         div.innerHTML = `
           <div>
-            <div class="event-title">${ev.compound_name} — ${ev.doseMg} mg</div>
+            <div class="event-title">${escapeHtml(ev.compound_name)} — ${escapeHtml(ev.doseMg)} mg</div>
             <div class="event-meta">
-              ${new Date(ev.consumption_time).toLocaleString()} • ${ev.elapsedHours.toFixed(2)} hrs ago • Cleared: ${ev.metabolizedMg} mg${clearHint}
+              ${escapeHtml(new Date(ev.consumption_time).toLocaleString())} •
+              ${escapeHtml(Number(ev.elapsedHours || 0).toFixed(2))} hrs ago •
+              Cleared: ${escapeHtml(ev.metabolizedMg)} mg${clearHint}
             </div>
           </div>
-          <span class="pill-active">${ev.remainingMg} mg active</span>
+          <span class="pill-active">${escapeHtml(ev.remainingMg)} mg active</span>
         `;
+
         eventsContainer.appendChild(div);
       });
     }
 
+    // ==================== SIGN IN & ACCOUNT SYNC ====================
     async function loginAndSync(username, password, isAutoLogin = false) {
       authBtn.disabled = true;
+
       showStatus(
         authStatus,
         isAutoLogin ? `Welcome back, @${username}! Loading your log...` : "Signing you in..."
@@ -871,6 +1062,7 @@
         });
 
         const data = await res.json();
+
         if (!res.ok || !data.success) {
           localStorage.removeItem(STORAGE_PASS_KEY);
           throw new Error(data.error || "Double-check your username and password and try again.");
@@ -878,6 +1070,7 @@
 
         sessionUser = username;
         sessionPass = password;
+
         localStorage.setItem(STORAGE_USER_KEY, sessionUser);
         localStorage.setItem(STORAGE_PASS_KEY, sessionPass);
 
@@ -889,27 +1082,32 @@
         if (data.isNewUser) {
           showStatus(appStatus, `Welcome, @${sessionUser}! Your personal log is ready.`, "success");
         } else {
-          showStatus(appStatus, `Loaded ${data.eventCount} saved drink(s) for @${sessionUser}.`, "success");
+          showStatus(appStatus, `Loaded ${data.eventCount} saved entry/entries for @${sessionUser}.`, "success");
         }
 
-        await calculateAndRenderEvents(data.events);
+        await calculateAndRenderEvents(data.events || []);
       } catch (err) {
-        showStatus(authStatus, err.message, "error");
+        showStatus(authStatus, err.message || "Unable to sign in.", "error");
       } finally {
         authBtn.disabled = false;
       }
     }
 
+    // ==================== BUTTON & INPUT ACTIONS ====================
     authForm.addEventListener("submit", async (e) => {
       e.preventDefault();
+
       const username = authUsernameInput.value.trim();
       const password = authPasswordInput.value;
+
       if (!username || !password) return;
+
       await loginAndSync(username, password, false);
     });
 
     logBtn.addEventListener("click", async () => {
       const text = document.getElementById("intakeText").value.trim();
+
       if (!text && !base64Data) {
         showStatus(appStatus, "Please write what you had or upload a photo first.", "error");
         return;
@@ -919,6 +1117,7 @@
 
       try {
         showStatus(appStatus, "Step 1 of 3: Checking your note or photo...");
+
         const parserRes = await fetch(PARSER_URL, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -935,11 +1134,13 @@
         }
 
         const extractedEvents = await parserRes.json();
+
         if (!Array.isArray(extractedEvents) || extractedEvents.length === 0) {
-          throw new Error("We couldn't find a drink or amount in that note. Try naming the drink and roughly how much you had.");
+          throw new Error("We couldn't find a drink, compound, or amount in that note. Try naming the item and roughly how much you had.");
         }
 
         showStatus(appStatus, `Step 2 of 3: Saving ${extractedEvents.length} item(s) to @${sessionUser}...`);
+
         const dbRes = await fetch(DB_URL, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -951,22 +1152,24 @@
         });
 
         const dbData = await dbRes.json();
+
         if (!dbRes.ok || !dbData.success) {
           throw new Error(dbData.error || "Unable to save your entry right now.");
         }
 
         showStatus(appStatus, "Step 3 of 3: Updating your current levels...");
-        await calculateAndRenderEvents(dbData.events);
+        await calculateAndRenderEvents(dbData.events || []);
 
         document.getElementById("intakeText").value = "";
         imageInput.value = "";
         previewImg.style.display = "none";
+        previewImg.removeAttribute("src");
         base64Data = null;
         mimeType = null;
 
         showStatus(appStatus, `Saved ${extractedEvents.length} item(s) and updated your dashboard.`, "success");
       } catch (err) {
-        showStatus(appStatus, err.message, "error");
+        showStatus(appStatus, err.message || "Unable to save this entry.", "error");
       } finally {
         logBtn.disabled = false;
       }
@@ -974,6 +1177,7 @@
 
     document.getElementById("timeframeSelect").addEventListener("change", (e) => {
       const customRow = document.getElementById("customRangeRow");
+
       if (e.target.value === "custom") {
         customRow.classList.remove("hidden");
       } else {
@@ -988,19 +1192,25 @@
 
     refreshBtn.addEventListener("click", async () => {
       refreshBtn.disabled = true;
+
       try {
         showStatus(appStatus, "Refreshing your numbers...");
+
         const res = await fetch(`${DB_URL}?username=${encodeURIComponent(sessionUser)}`, {
           method: "GET",
           headers: { "X-Password": sessionPass },
         });
-        const data = await res.json();
-        if (!res.ok || !data.success) throw new Error(data.error);
 
-        await calculateAndRenderEvents(data.events);
+        const data = await res.json();
+
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || "Unable to refresh your entries.");
+        }
+
+        await calculateAndRenderEvents(data.events || []);
         showStatus(appStatus, "Everything is up to date.", "success");
       } catch (err) {
-        showStatus(appStatus, err.message, "error");
+        showStatus(appStatus, err.message || "Unable to refresh your entries.", "error");
       } finally {
         refreshBtn.disabled = false;
       }
@@ -1010,19 +1220,25 @@
       if (!confirm(`Delete all saved entries for @${sessionUser}? This cannot be undone.`)) return;
 
       clearHistoryBtn.disabled = true;
+
       try {
         showStatus(appStatus, "Deleting your entries...");
+
         const res = await fetch(`${DB_URL}?username=${encodeURIComponent(sessionUser)}`, {
           method: "DELETE",
           headers: { "X-Password": sessionPass },
         });
+
         const data = await res.json();
-        if (!res.ok || !data.success) throw new Error(data.error);
+
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || "Unable to delete your entries.");
+        }
 
         await calculateAndRenderEvents([]);
         showStatus(appStatus, "All your logged entries have been deleted.", "success");
       } catch (err) {
-        showStatus(appStatus, err.message, "error");
+        showStatus(appStatus, err.message || "Unable to delete your entries.", "error");
       } finally {
         clearHistoryBtn.disabled = false;
       }
@@ -1030,6 +1246,7 @@
 
     logoutBtn.addEventListener("click", () => {
       const lastUser = sessionUser;
+
       sessionUser = null;
       sessionPass = null;
       localStorage.removeItem(STORAGE_PASS_KEY);
@@ -1037,6 +1254,7 @@
       authUsernameInput.value = lastUser || "";
       authPasswordInput.value = "";
       hideStatus(appStatus);
+
       appView.classList.add("hidden");
       authView.classList.remove("hidden");
     });

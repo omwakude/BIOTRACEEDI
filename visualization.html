@@ -253,7 +253,7 @@
     <div class="card">
       <div>
         <h1>BioTrace X — Compound-Specific What-If Simulator</h1>
-        <p class="subtitle">Simulate and chart each compound separately (Caffeine, Ethanol, or others) so high-mg alcohol curves never flatten lower-mg caffeine curves.</p>
+        <p class="subtitle">Simulate and chart each compound separately (Caffeine, Ethanol/Alcohol, Acetaminophen/Paracetamol, Ibuprofen, or others) so high-mg alcohol curves never flatten lower-mg curves.</p>
       </div>
 
       <form id="vizForm" style="display: flex; flex-direction: column; gap: 1rem;">
@@ -269,9 +269,7 @@
           <div>
             <label for="compoundFocus">Compound Focus</label>
             <select id="compoundFocus">
-              <option value="auto" selected>Auto (First / Selected Compound)</option>
-              <option value="Caffeine">Caffeine Only</option>
-              <option value="Ethanol">Ethanol (Alcohol) Only</option>
+              <option value="auto" selected>Auto (First Logged Compound)</option>
               <option value="all">All Compounds Combined</option>
             </select>
           </div>
